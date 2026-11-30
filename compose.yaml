@@ -1,0 +1,64 @@
+x-app: &app
+  image: uptime-monitor:local
+  # Only "migrate" builds the image; several parallel builds of one tag collide.
+  pull_policy: never
+
+x-db-url: &db-url postgres://monitor:${POSTGRES_PASSWORD:?run npm run init-env first}@db:5432/monitor
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: monitor
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run npm run init-env first}
+      POSTGRES_DB: monitor
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # -h forces TCP, so the temporary server used during initdb does not count.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "monitor", "-d", "monitor"]
+      interval: 2s
+      retries: 30
+
+  migrate:
+    <<: *app
+    build: .
+    pull_policy: build
+    command: ["node", "src/migrate.ts"]
+    environment:
+      DATABASE_URL: *db-url
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *app
+    environment:
+      DATABASE_URL: *db-url
+      API_TOKEN: ${API_TOKEN:?run npm run init-env first}
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+
+  worker:
+    <<: *app
+    command: ["node", "src/worker.ts"]
+    environment:
+      DATABASE_URL: *db-url
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  demo-target:
+    <<: *app
+    command: ["node", "scripts/demo-target.ts"]
+    ports:
+      - "127.0.0.1:4000:4000"
+
+volumes:
+  db-data:

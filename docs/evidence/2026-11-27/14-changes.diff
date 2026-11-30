@@ -1,0 +1,493 @@
+diff -ruN a/src/checker.ts src/checker.ts
+--- a/src/checker.ts	2026-11-27 19:45:56.107959000 +0100
++++ src/checker.ts	2026-11-27 19:47:15.515239700 +0100
+@@ -1,4 +1,5 @@
+ import { transaction, type Pool } from './db.ts';
++import { describeError } from './errors.ts';
+ import { evaluateCheck } from './rules.ts';
+ 
+ export interface DueMonitor {
+@@ -14,14 +15,14 @@
+ }
+ 
+ /** Claims due monitors. SKIP LOCKED lets several workers run side by side. */
+-export async function claimDueMonitors(pool: Pool, limit: number): Promise<DueMonitor[]> {
++export async function claimDueMonitors(pool: Pool, limit: number, skipIds: number[] = []): Promise<DueMonitor[]> {
+   const { rows } = await pool.query<DueMonitor>(
+     `UPDATE monitors SET next_check_at = now() + make_interval(secs => interval_seconds)
+      WHERE id IN (
+-       SELECT id FROM monitors WHERE next_check_at <= now()
++       SELECT id FROM monitors WHERE next_check_at <= now() AND id <> ALL($2::int[])
+        ORDER BY next_check_at LIMIT $1 FOR UPDATE SKIP LOCKED)
+      RETURNING id, url`,
+-    [limit],
++    [limit, skipIds],
+   );
+   return rows;
+ }
+@@ -34,7 +35,7 @@
+     await response.body?.cancel();
+     return { ok: response.ok, statusCode: response.status, error: null, latencyMs: elapsed() };
+   } catch (err) {
+-    return { ok: false, statusCode: null, error: (err as Error).message, latencyMs: elapsed() };
++    return { ok: false, statusCode: null, error: describeError(err), latencyMs: elapsed() };
+   }
+ }
+ 
+diff -ruN a/src/db.ts src/db.ts
+--- a/src/db.ts	2026-11-27 19:45:56.096056200 +0100
++++ src/db.ts	2026-11-27 19:47:15.589764900 +0100
+@@ -1,5 +1,6 @@
+ import pg from 'pg';
+ import { log } from './config.ts';
++import { describeError } from './errors.ts';
+ 
+ export type Pool = pg.Pool;
+ export type Client = pg.PoolClient;
+@@ -7,7 +8,7 @@
+ export function createPool(connectionString: string): Pool {
+   const pool = new pg.Pool({ connectionString, max: 10, connectionTimeoutMillis: 5000 });
+   // Without a listener, a dropped idle connection would crash the process.
+-  pool.on('error', (err) => log('error', 'db pool error', { error: err.message }));
++  pool.on('error', (err) => log('error', 'db pool error', { error: describeError(err) }));
+   return pool;
+ }
+ 
+diff -ruN a/src/errors.ts src/errors.ts
+--- a/src/errors.ts	1970-01-01 01:00:00.000000000 +0100
++++ src/errors.ts	2026-11-27 19:47:14.773917200 +0100
+@@ -0,0 +1,16 @@
++/**
++ * Error message including its causes. fetch() only says "fetch failed"; the
++ * reason (DNS, refused connection, TLS) is in the cause chain.
++ */
++export function describeError(err: unknown): string {
++  const parts: string[] = [];
++  let current = err;
++  for (let depth = 0; current instanceof Error && depth < 5; depth++) {
++    const { code } = current as NodeJS.ErrnoException;
++    // The AggregateError of a multi-address connect has a code but no message.
++    const text = current.message || (typeof code === 'string' ? code : current.name);
++    if (!parts.includes(text)) parts.push(text);
++    current = current.cause;
++  }
++  return (parts.join(': ') || String(err)).slice(0, 500);
++}
+diff -ruN a/src/notifier.ts src/notifier.ts
+--- a/src/notifier.ts	2026-11-27 19:45:56.107959000 +0100
++++ src/notifier.ts	2026-11-27 19:47:15.545736200 +0100
+@@ -1,4 +1,5 @@
+ import type { Pool } from './db.ts';
++import { describeError } from './errors.ts';
+ import { retryDelaySeconds } from './rules.ts';
+ 
+ export interface DeliveryOptions {
+@@ -19,9 +20,10 @@
+      WHERE id = (
+        SELECT d.id FROM deliveries d
+        WHERE d.status = 'pending' AND d.next_attempt_at <= now()
+-         -- keep "resolved" behind a still pending "opened" of the same incident
++         -- "resolved" waits until "opened" of the same incident is delivered,
++         -- also while "opened" is dead-lettered and awaits a manual retry
+          AND NOT EXISTS (SELECT 1 FROM deliveries e
+-                         WHERE e.incident_id = d.incident_id AND e.id < d.id AND e.status = 'pending')
++                         WHERE e.incident_id = d.incident_id AND e.id < d.id AND e.status <> 'delivered')
+        ORDER BY d.next_attempt_at, d.id LIMIT 1 FOR UPDATE SKIP LOCKED)
+      RETURNING *`,
+     [leaseSeconds],
+@@ -48,7 +50,7 @@
+     await pool.query(
+       `UPDATE deliveries SET status = $2, last_error = $3,
+          next_attempt_at = now() + make_interval(secs => $4) WHERE id = $1`,
+-      [delivery.id, delay === null ? 'dead' : 'pending', (err as Error).message, delay ?? 0],
++      [delivery.id, delay === null ? 'dead' : 'pending', describeError(err), delay ?? 0],
+     );
+   }
+   return true;
+diff -ruN a/src/scheduler.ts src/scheduler.ts
+--- a/src/scheduler.ts	1970-01-01 01:00:00.000000000 +0100
++++ src/scheduler.ts	2026-11-27 19:47:14.900246000 +0100
+@@ -0,0 +1,44 @@
++import { setTimeout as sleep } from 'node:timers/promises';
++
++export interface SchedulerOptions<T> {
++  limit: number;
++  idleMs: number;
++  signal: AbortSignal;
++  /** Returns at most `free` new items; `running` lists those still in progress. */
++  claim: (free: number, running: T[]) => Promise<T[]>;
++  run: (item: T) => Promise<void>;
++  onError: (err: unknown) => void;
++}
++
++/**
++ * Keeps up to `limit` items running and refills each slot as soon as it frees up,
++ * so one slow item does not hold back the others. After an abort it claims
++ * nothing new and resolves only when every running item has settled.
++ */
++export async function runScheduler<T>(options: SchedulerOptions<T>): Promise<void> {
++  const { limit, idleMs, signal, claim, run, onError } = options;
++  const running = new Map<Promise<void>, T>();
++
++  while (!signal.aborted) {
++    const free = limit - running.size;
++    if (free === 0) {
++      await Promise.race(running.keys());
++      continue;
++    }
++    let items: T[] = [];
++    try {
++      items = await claim(free, [...running.values()]);
++    } catch (err) {
++      onError(err); // e.g. database outage: retried after the idle delay
++    }
++    for (const item of items) {
++      const task: Promise<void> = Promise.resolve()
++        .then(() => run(item))
++        .catch(onError)
++        .finally(() => running.delete(task));
++      running.set(task, item);
++    }
++    if (items.length === 0) await sleep(idleMs, undefined, { signal }).catch(() => {});
++  }
++  await Promise.all(running.keys()); // none of these can reject
++}
+diff -ruN a/src/worker.ts src/worker.ts
+--- a/src/worker.ts	2026-11-27 19:45:56.112791800 +0100
++++ src/worker.ts	2026-11-27 19:47:15.577212700 +0100
+@@ -1,8 +1,10 @@
+ import { setTimeout as sleep } from 'node:timers/promises';
+-import { claimDueMonitors, probe, recordCheck } from './checker.ts';
++import { claimDueMonitors, probe, recordCheck, type DueMonitor } from './checker.ts';
+ import { intFromEnv, log, required } from './config.ts';
+ import { createPool } from './db.ts';
++import { describeError } from './errors.ts';
+ import { deliverNext } from './notifier.ts';
++import { runScheduler } from './scheduler.ts';
+ 
+ const pool = createPool(required('DATABASE_URL'));
+ const timeoutMs = intFromEnv('REQUEST_TIMEOUT_MS', 5000);
+@@ -22,25 +24,27 @@
+     try {
+       busy = await step();
+     } catch (err) {
+-      log('error', `${name} failed`, { error: (err as Error).message });
++      log('error', `${name} failed`, { error: describeError(err) });
+     }
+     if (!busy) await sleep(1000, undefined, { signal: stop.signal }).catch(() => {});
+   }
+ }
+ 
+-async function checkDue(): Promise<boolean> {
+-  const monitors = await claimDueMonitors(pool, 10);
+-  await Promise.all(
+-    monitors.map(async (m) => {
+-      const result = await probe(m.url, timeoutMs);
+-      await recordCheck(pool, m.id, result);
+-      log('info', 'check recorded', { monitorId: m.id, ...result });
+-    }),
+-  );
+-  return monitors.length > 0;
+-}
++const checks = runScheduler<DueMonitor>({
++  limit: intFromEnv('CHECK_CONCURRENCY', 10),
++  idleMs: 1000,
++  signal: stop.signal,
++  claim: (free, running) => claimDueMonitors(pool, free, running.map((m) => m.id)),
++  run: async (m) => {
++    const result = await probe(m.url, timeoutMs);
++    await recordCheck(pool, m.id, result);
++    log('info', 'check recorded', { monitorId: m.id, ...result });
++  },
++  onError: (err) => log('error', 'checks failed', { error: describeError(err) }),
++});
+ 
+ log('info', 'worker started');
+-await Promise.all([loop('checks', checkDue), loop('deliveries', () => deliverNext(pool, delivery))]);
++// Both finish their running work before the pool is closed.
++await Promise.all([checks, loop('deliveries', () => deliverNext(pool, delivery))]);
+ await pool.end();
+ log('info', 'worker stopped');
+diff -ruN a/test/integration/flows.test.ts test/integration/flows.test.ts
+--- a/test/integration/flows.test.ts	2026-11-27 19:45:56.120385600 +0100
++++ test/integration/flows.test.ts	2026-11-27 19:47:15.652111500 +0100
+@@ -7,10 +7,11 @@
+ import { claimDueMonitors, probe, recordCheck } from '../../src/checker.ts';
+ import { required } from '../../src/config.ts';
+ import { createPool } from '../../src/db.ts';
+-import { migrate } from '../../src/migrate.ts';
+ import { deliverNext } from '../../src/notifier.ts';
++import { resetTestDatabase } from '../support/test-database.ts';
+ 
+ const pool = createPool(required('TEST_DATABASE_URL'));
++await resetTestDatabase(pool); // before any hook can touch the data
+ const token = 'test-token-not-a-secret';
+ const app = buildApp(pool, token, false);
+ const headers = { authorization: `Bearer ${token}` };
+@@ -31,8 +32,6 @@
+ let base = '';
+ 
+ before(async () => {
+-  await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+-  await migrate(pool);
+   await new Promise<void>((resolve) => target.listen(0, '127.0.0.1', resolve));
+   base = `http://127.0.0.1:${(target.address() as AddressInfo).port}`;
+ });
+diff -ruN a/test/integration/regressions.test.ts test/integration/regressions.test.ts
+--- a/test/integration/regressions.test.ts	2026-11-27 19:45:56.120385600 +0100
++++ test/integration/regressions.test.ts	2026-11-27 19:47:15.667134300 +0100
+@@ -10,11 +10,12 @@
+ import { probe, recordCheck } from '../../src/checker.ts';
+ import { required } from '../../src/config.ts';
+ import { createPool } from '../../src/db.ts';
+-import { migrate } from '../../src/migrate.ts';
+ import { deliverNext } from '../../src/notifier.ts';
++import { resetTestDatabase } from '../support/test-database.ts';
+ 
+ const databaseUrl = required('TEST_DATABASE_URL');
+ const pool = createPool(databaseUrl);
++await resetTestDatabase(pool); // before any hook can touch the data
+ const options = { timeoutMs: 1000, maxAttempts: 1, retryBaseSeconds: 60 };
+ const workerPath = fileURLToPath(new URL('../../src/worker.ts', import.meta.url));
+ 
+@@ -41,8 +42,6 @@
+ let worker: ChildProcess | undefined;
+ 
+ before(async () => {
+-  await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+-  await migrate(pool);
+   await new Promise<void>((resolve) => target.listen(0, '127.0.0.1', resolve));
+   base = `http://127.0.0.1:${(target.address() as AddressInfo).port}`;
+ });
+diff -ruN a/test/support/test-database.ts test/support/test-database.ts
+--- a/test/support/test-database.ts	1970-01-01 01:00:00.000000000 +0100
++++ test/support/test-database.ts	2026-11-27 19:47:15.939597800 +0100
+@@ -0,0 +1,21 @@
++import type { Pool } from '../../src/db.ts';
++import { migrate } from '../../src/migrate.ts';
++
++/**
++ * Empties and migrates the test database. Asks the server for the database name,
++ * so a mistyped connection string cannot wipe a real database.
++ */
++export async function resetTestDatabase(pool: Pool): Promise<void> {
++  try {
++    const { rows } = await pool.query<{ name: string }>('SELECT current_database() AS name');
++    const name = rows[0]?.name ?? '';
++    if (!name.endsWith('_test')) {
++      throw new Error(`Refusing to wipe database "${name}": its name must end with _test`);
++    }
++    await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
++    await migrate(pool);
++  } catch (err) {
++    await pool.end();
++    throw err;
++  }
++}
+diff -ruN a/test/unit/errors.test.ts test/unit/errors.test.ts
+--- a/test/unit/errors.test.ts	1970-01-01 01:00:00.000000000 +0100
++++ test/unit/errors.test.ts	2026-11-27 19:47:16.230525100 +0100
+@@ -0,0 +1,18 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { describeError } from '../../src/errors.ts';
++
++test('includes the cause chain', () => {
++  const err = new TypeError('fetch failed', { cause: new Error('getaddrinfo ENOTFOUND nowhere') });
++  assert.equal(describeError(err), 'fetch failed: getaddrinfo ENOTFOUND nowhere');
++});
++
++test('falls back to the code of a cause without a message', () => {
++  const cause = Object.assign(new AggregateError([], ''), { code: 'ECONNREFUSED' });
++  assert.equal(describeError(new TypeError('fetch failed', { cause })), 'fetch failed: ECONNREFUSED');
++});
++
++test('handles non-errors and limits the length', () => {
++  assert.equal(describeError('boom'), 'boom');
++  assert.equal(describeError(new Error('x'.repeat(1000))).length, 500);
++});
+diff -ruN a/test/unit/scheduler.test.ts test/unit/scheduler.test.ts
+--- a/test/unit/scheduler.test.ts	1970-01-01 01:00:00.000000000 +0100
++++ test/unit/scheduler.test.ts	2026-11-27 19:47:16.371648500 +0100
+@@ -0,0 +1,55 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { setImmediate as tick } from 'node:timers/promises';
++import { runScheduler } from '../../src/scheduler.ts';
++
++/** Scheduler over a queue of numbers whose runs are finished by hand. */
++function harness(queue: number[], limit: number) {
++  const stop = new AbortController();
++  const started: number[] = [];
++  const errors: unknown[] = [];
++  const finish = new Map<number, { ok: () => void; fail: (err: Error) => void }>();
++  const done = runScheduler<number>({
++    limit,
++    idleMs: 1,
++    signal: stop.signal,
++    claim: async (free) => queue.splice(0, free),
++    run: (item) =>
++      new Promise<void>((ok, fail) => {
++        started.push(item);
++        finish.set(item, { ok, fail });
++      }),
++    onError: (err) => errors.push(err),
++  });
++  return { stop, started, errors, finish, done };
++}
++
++async function until(condition: () => boolean): Promise<void> {
++  while (!condition()) await tick();
++}
++
++test('refills a free slot while another item is still running', { timeout: 2000 }, async () => {
++  const h = harness([1, 2, 3], 2);
++  await until(() => h.started.length === 2);
++  h.finish.get(2)!.ok(); // 1 keeps running
++  await until(() => h.started.length === 3);
++  assert.deepEqual(h.started, [1, 2, 3]);
++  h.stop.abort();
++  h.finish.get(1)!.ok();
++  h.finish.get(3)!.ok();
++  await h.done;
++});
++
++test('after an abort waits for running items, even if one fails', { timeout: 2000 }, async () => {
++  const h = harness([1, 2], 2);
++  await until(() => h.started.length === 2);
++  let resolved = false;
++  void h.done.then(() => (resolved = true));
++  h.stop.abort();
++  h.finish.get(1)!.fail(new Error('boom'));
++  for (let i = 0; i < 5; i++) await tick();
++  assert.equal(resolved, false);
++  h.finish.get(2)!.ok();
++  await h.done;
++  assert.equal(h.errors.length, 1);
++});
+diff -ruN a/test/unit/test-database.test.ts test/unit/test-database.test.ts
+--- a/test/unit/test-database.test.ts	1970-01-01 01:00:00.000000000 +0100
++++ test/unit/test-database.test.ts	2026-11-27 19:47:16.081688400 +0100
+@@ -0,0 +1,18 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import type { Pool } from '../../src/db.ts';
++import { resetTestDatabase } from '../support/test-database.ts';
++
++test('refuses to wipe a database whose name does not end with _test', async () => {
++  const queries: string[] = [];
++  const pool = {
++    query: async (sql: string) => {
++      queries.push(sql);
++      return { rows: [{ name: 'monitor' }] };
++    },
++    end: async () => {},
++  } as unknown as Pool;
++
++  await assert.rejects(resetTestDatabase(pool), /Refusing to wipe database "monitor"/);
++  assert.equal(queries.length, 1, 'nothing beyond the name lookup was executed');
++});
+--- /dev/null	2026-11-27 19:50:44.000000000 +0100
++++ scripts/smoke.ts	2026-11-27 19:47:16.498059500 +0100
+@@ -0,0 +1,101 @@
++// Plays the three documented user flows against the running Compose environment.
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { setTimeout as sleep } from 'node:timers/promises';
++
++const api = process.env.API_URL ?? 'http://127.0.0.1:3000';
++const demo = process.env.DEMO_URL ?? 'http://127.0.0.1:4000';
++const token = process.env.API_TOKEN ?? /^API_TOKEN=(.+)$/m.exec(readFileSync('.env', 'utf8'))?.[1];
++assert.ok(token, 'API_TOKEN is missing');
++
++const step = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
++
++async function call<T = any>(url: string, method = 'GET', body?: unknown, expected = 200): Promise<T> {
++  const response = await fetch(url, {
++    method,
++    headers: {
++      authorization: url.startsWith(api) ? `Bearer ${token}` : '',
++      ...(body ? { 'content-type': 'application/json' } : {}),
++    },
++    body: body ? JSON.stringify(body) : undefined,
++    signal: AbortSignal.timeout(5000),
++  });
++  assert.equal(response.status, expected, `${method} ${url}`);
++  const text = await response.text();
++  return (text ? JSON.parse(text) : undefined) as T;
++}
++
++async function waitFor<T>(what: string, read: () => Promise<T | undefined>, timeoutMs = 120_000): Promise<T> {
++  const started = Date.now();
++  while (Date.now() - started < timeoutMs) {
++    const value = await read();
++    if (value) {
++      step(`  ${what} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
++      return value;
++    }
++    await sleep(500);
++  }
++  throw new Error(`Timed out waiting for: ${what}`);
++}
++
++await call(`${demo}/service/up`, 'POST');
++await call(`${demo}/webhook/up`, 'POST');
++
++step('Flow 1: create a monitor');
++await call(`${api}/readyz`);
++const monitor = await call(`${api}/api/monitors`, 'POST', {
++  name: 'smoke', url: 'http://demo-target:4000/service',
++  webhookUrl: 'http://demo-target:4000/webhook', intervalSeconds: 5,
++}, 201);
++
++const incidents = async () =>
++  (await call<any[]>(`${api}/api/incidents`)).filter((i) => i.monitor_id === monitor.id);
++const delivery = async (incidentId: number, event: string) =>
++  (await call<any[]>(`${api}/api/deliveries`)).find((d) => d.incident_id === incidentId && d.event === event);
++const received = async (incidentId: number) =>
++  (await call<any[]>(`${demo}/webhook`)).filter((e) => e.incidentId === incidentId).map((e) => e.event);
++const openIncident = () => waitFor('incident opened', async () => (await incidents()).find((i) => !i.resolved_at));
++const resolved = (id: number) =>
++  waitFor('incident resolved', async () => (await incidents()).find((i) => i.id === id && i.resolved_at));
++const delivered = (id: number, event: string) =>
++  waitFor(`${event} delivered`, async () => (await delivery(id, event))?.status === 'delivered');
++
++try {
++  await waitFor('first successful check', async () =>
++    (await call<any[]>(`${api}/api/monitors/${monitor.id}/checks`)).some((c) => c.ok));
++
++  step('Flow 2: outage, notification, recovery');
++  await call(`${demo}/service/down`, 'POST');
++  const first = await openIncident();
++  await delivered(first.id, 'incident.opened');
++  await call(`${demo}/service/up`, 'POST');
++  await resolved(first.id);
++  await delivered(first.id, 'incident.resolved');
++  assert.deepEqual(await received(first.id), ['incident.opened', 'incident.resolved']);
++
++  step('Flow 3: webhook receiver down, dead letter, manual retry');
++  await call(`${demo}/webhook/down`, 'POST');
++  await call(`${demo}/service/down`, 'POST');
++  const second = await openIncident();
++  const dead = await waitFor('incident.opened is dead', async () => {
++    const d = await delivery(second.id, 'incident.opened');
++    return d?.status === 'dead' ? d : undefined;
++  });
++  step(`  attempts: ${dead.attempts}, last error: ${dead.last_error}`);
++  await call(`${demo}/service/up`, 'POST');
++  await resolved(second.id);
++  await call(`${demo}/webhook/up`, 'POST');
++  await sleep(3000);
++  assert.equal((await delivery(second.id, 'incident.resolved')).status, 'pending');
++  assert.deepEqual(await received(second.id), []);
++  step('  incident.resolved is held back behind the dead incident.opened');
++  await call(`${api}/api/deliveries/${dead.id}/retry`, 'POST');
++  await delivered(second.id, 'incident.resolved');
++  assert.deepEqual(await received(second.id), ['incident.opened', 'incident.resolved']);
++  step('  received in order: incident.opened, incident.resolved');
++  step('SMOKE TEST PASSED');
++} finally {
++  await call(`${demo}/service/up`, 'POST');
++  await call(`${demo}/webhook/up`, 'POST');
++  await call(`${api}/api/monitors/${monitor.id}`, 'DELETE', undefined, 204);
++}

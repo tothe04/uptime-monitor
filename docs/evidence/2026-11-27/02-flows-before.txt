@@ -1,0 +1,15 @@
+# BEFORE the fix: original integration tests
+# 2026-11-27T19:46:05+01:00
+✔ rejects missing token and invalid input (459.934227ms)
+✔ a due monitor is claimed once per interval (24.527038ms)
+✔ outage opens one incident, recovery resolves it, both are notified (110.216285ms)
+✔ failed webhook is retried, dead-lettered, and can be re-queued (80.406508ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9398.333663
+exit code: 0

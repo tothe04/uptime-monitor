@@ -1,0 +1,23 @@
+# The three user flows (npm run smoke) in the clean Compose environment
+# 2026-11-27T19:48:26+01:00
+
+> uptime-monitor@0.1.0 smoke
+> node scripts/smoke.ts
+
+2026-11-27T18:48:27.022Z Flow 1: create a monitor
+2026-11-27T18:48:27.576Z   first successful check (0.5 s)
+2026-11-27T18:48:27.577Z Flow 2: outage, notification, recovery
+2026-11-27T18:48:42.538Z   incident opened (14.9 s)
+2026-11-27T18:48:43.575Z   incident.opened delivered (1.0 s)
+2026-11-27T18:48:47.677Z   incident resolved (4.1 s)
+2026-11-27T18:48:48.710Z   incident.resolved delivered (1.0 s)
+2026-11-27T18:48:48.714Z Flow 3: webhook receiver down, dead letter, manual retry
+2026-11-27T18:49:03.684Z   incident opened (15.0 s)
+2026-11-27T18:50:21.149Z   incident.opened is dead (77.5 s)
+2026-11-27T18:50:21.149Z   attempts: 5, last error: HTTP 503
+2026-11-27T18:50:26.262Z   incident resolved (5.1 s)
+2026-11-27T18:50:29.284Z   incident.resolved is held back behind the dead incident.opened
+2026-11-27T18:50:30.326Z   incident.resolved delivered (1.0 s)
+2026-11-27T18:50:30.329Z   received in order: incident.opened, incident.resolved
+2026-11-27T18:50:30.329Z SMOKE TEST PASSED
+exit code: 0

@@ -1,0 +1,25 @@
+{
+  "name": "uptime-monitor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "init-env": "node scripts/init-env.ts",
+    "smoke": "node scripts/smoke.ts",
+    "typecheck": "tsc",
+    "test": "node --test test/unit/*.test.ts",
+    "test:integration": "node --test --test-concurrency=1 test/integration/*.test.ts"
+  },
+  "dependencies": {
+    "fastify": "^5.12.8",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/pg": "^8.23.1",
+    "typescript": "~5.9"
+  }
+}

@@ -1,0 +1,17 @@
+# Database safeguard: tests cannot wipe a database whose name does not end with _test
+# 2026-11-27T19:47:53+01:00
+$ TEST_DATABASE_URL=.../precious npm run test:integration
+      throw new Error(`Refusing to wipe database "${name}": its name must end with _test`);
+Error: Refusing to wipe database "precious": its name must end with _test
+      throw new Error(`Refusing to wipe database "${name}": its name must end with _test`);
+Error: Refusing to wipe database "precious": its name must end with _test
+ℹ tests 2
+ℹ pass 0
+ℹ fail 2
+exit code: 1
+Database content after the run:
+  name   
+---------
+ keep me
+(1 row)
+

@@ -1,0 +1,95 @@
+# BEFORE the fix: regression tests (node:24-alpine, PostgreSQL 17)
+# 2026-11-27T19:45:56+01:00
+Unable to find image 'node:24-alpine' locally
+24-alpine: Pulling from library/node
+Digest: sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
+Status: Downloaded newer image for node:24-alpine
+✖ "resolved" is held back while "opened" is dead-lettered (144.017548ms)
+✖ a failed probe reports the underlying network error (19.135656ms)
+✖ a hanging target does not delay checks of other monitors (3614.60371ms)
+ℹ 9/20 healthy monitors checked after 3538 ms
+✖ shutdown waits for running checks even after another check failed (2174.697505ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7190.057416
+
+✖ failing tests:
+
+test at test/integration/regressions.test.ts:94:1
+✖ "resolved" is held back while "opened" is dead-lettered (144.017548ms)
+  AssertionError [ERR_ASSERTION]: "resolved" must not overtake the dead "opened"
+  + actual - expected
+  
+  + [
+  +   'incident.resolved'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///app/test/integration/regressions.test.ts:103:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'incident.resolved' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/integration/regressions.test.ts:110:1
+✖ a failed probe reports the underlying network error (19.135656ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /ECONNREFUSED/. Input:
+  
+  'fetch failed'
+  
+      at TestContext.<anonymous> (file:///app/test/integration/regressions.test.ts:118:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'fetch failed',
+    expected: /ECONNREFUSED/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at test/integration/regressions.test.ts:121:1
+✖ a hanging target does not delay checks of other monitors (3614.60371ms)
+  AssertionError [ERR_ASSERTION]: only 9/20 healthy monitors were checked within 3.5 s
+      at TestContext.<anonymous> (file:///app/test/integration/regressions.test.ts:133:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at test/integration/regressions.test.ts:139:1
+✖ shutdown waits for running checks even after another check failed (2174.697505ms)
+  AssertionError [ERR_ASSERTION]: the running check was lost during shutdown
+  
+  0 !== 1
+  
+      at TestContext.<anonymous> (file:///app/test/integration/regressions.test.ts:157:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+exit code: 1

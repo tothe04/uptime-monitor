@@ -1,0 +1,21 @@
+# AFTER the fix: all integration tests (Linux, node:24-alpine, PostgreSQL 17)
+# 2026-11-27T19:47:29+01:00
+$ node --test --test-concurrency=1 test/integration/*.test.ts
+✔ rejects missing token and invalid input (231.22221ms)
+✔ a due monitor is claimed once per interval (24.747846ms)
+✔ outage opens one incident, recovery resolves it, both are notified (106.336649ms)
+✔ failed webhook is retried, dead-lettered, and can be re-queued (62.688886ms)
+✔ "resolved" is held back while "opened" is dead-lettered (104.790824ms)
+✔ a failed probe reports the underlying network error (18.069354ms)
+✔ a hanging target does not delay checks of other monitors (867.841254ms)
+ℹ 20/20 healthy monitors checked after 779 ms
+✔ shutdown waits for running checks even after another check failed (2200.224692ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8633.785165
+exit code: 0

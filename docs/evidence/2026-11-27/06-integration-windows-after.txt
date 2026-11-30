@@ -1,0 +1,25 @@
+# AFTER the fix: integration tests (Windows)
+# 2026-11-27T19:47:38+01:00
+$ npm run test:integration
+
+> uptime-monitor@0.1.0 test:integration
+> node --test --test-concurrency=1 test/integration/*.test.ts
+
+✔ rejects missing token and invalid input (86.8598ms)
+✔ a due monitor is claimed once per interval (27.735ms)
+✔ outage opens one incident, recovery resolves it, both are notified (130.6946ms)
+✔ failed webhook is retried, dead-lettered, and can be re-queued (81.9214ms)
+✔ "resolved" is held back while "opened" is dead-lettered (108.5193ms)
+✔ a failed probe reports the underlying network error (17.8588ms)
+✔ a hanging target does not delay checks of other monitors (508.5069ms)
+ℹ 20/20 healthy monitors checked after 380 ms
+﹣ shutdown waits for running checks even after another check failed (0.3486ms) # Windows cannot deliver SIGTERM to a child process
+ℹ tests 8
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 1754.3142
+exit code: 0

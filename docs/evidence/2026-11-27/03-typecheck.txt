@@ -1,0 +1,8 @@
+# Type check
+# 2026-11-27T19:47:24+01:00
+$ npm run typecheck
+
+> uptime-monitor@0.1.0 typecheck
+> tsc
+
+exit code: 0

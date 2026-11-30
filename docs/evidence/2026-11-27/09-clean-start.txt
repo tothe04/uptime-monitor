@@ -1,0 +1,141 @@
+# Clean environment: fresh copy of the repository files (no .env, node_modules or data volume)
+# 2026-11-27T19:47:56+01:00
+++ node --version
+v24.15.0
+++ docker version --format '{{.Server.Version}}'
+28.0.4
+++ docker compose version
+Docker Compose version v2.34.0-desktop.1
+++ npm ci
+
+added 65 packages, and audited 66 packages in 3s
+
+19 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+++ npm run init-env
+
+> uptime-monitor@0.1.0 init-env
+> node scripts/init-env.ts
+
+.env created
+++ docker compose up -d --build --wait
+Compose can now delegate builds to bake for better performance.
+ To do so, set COMPOSE_BAKE=true.
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [migrate internal] load build definition from Dockerfile
+#1 transferring dockerfile: 264B 0.0s done
+#1 DONE 0.1s
+
+#2 [migrate internal] load metadata for docker.io/library/node:24-alpine
+#2 DONE 0.1s
+
+#3 [migrate internal] load .dockerignore
+#3 transferring context: 81B done
+#3 DONE 0.0s
+
+#4 [migrate internal] load build context
+#4 transferring context: 57.65kB 0.0s done
+#4 DONE 0.1s
+
+#5 [migrate 1/7] FROM docker.io/library/node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
+#5 resolve docker.io/library/node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
+#5 resolve docker.io/library/node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 1.5s done
+#5 DONE 1.5s
+
+#6 [migrate 2/7] WORKDIR /app
+#6 CACHED
+
+#7 [migrate 3/7] COPY package.json package-lock.json ./
+#7 DONE 0.1s
+
+#8 [migrate 4/7] RUN npm ci --omit=dev
+#8 3.109 
+#8 3.109 added 61 packages, and audited 62 packages in 3s
+#8 3.109 
+#8 3.109 19 packages are looking for funding
+#8 3.109   run `npm fund` for details
+#8 3.111 
+#8 3.111 found 0 vulnerabilities
+#8 3.114 npm notice
+#8 3.114 npm notice New major version of npm available! 11.19.1 -> 12.2.3
+#8 3.114 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+#8 3.114 npm notice To update run: npm install -g npm@12.2.3
+#8 3.114 npm notice
+#8 DONE 3.2s
+
+#9 [migrate 5/7] COPY src ./src
+#9 DONE 0.1s
+
+#10 [migrate 6/7] COPY migrations ./migrations
+#10 DONE 0.1s
+
+#11 [migrate 7/7] COPY scripts ./scripts
+#11 DONE 0.1s
+
+#12 [migrate] exporting to image
+#12 exporting layers
+#12 exporting layers 0.9s done
+#12 exporting manifest sha256:96a0d57063077a085c3f07fd58140c20aeef6bff3f55aeb8abcdc1d27c5b6ace 0.0s done
+#12 exporting config sha256:66b650da7dcb8e220aca35d3637613c13eadd2fdf005ecf8787f09bdd29781a0 0.0s done
+#12 exporting attestation manifest sha256:a0bb459d475c4b0c2cbafcf52cd9ac5ff27939a03960f0da57e1e168a7e12795 0.0s done
+#12 exporting manifest list sha256:6e98706cd761d7251524014336d3fba2480fb0ed2a9d15957b8a8e15737faa37 0.0s done
+#12 naming to docker.io/library/uptime-monitor:local
+#12 naming to docker.io/library/uptime-monitor:local done
+#12 unpacking to docker.io/library/uptime-monitor:local
+#12 unpacking to docker.io/library/uptime-monitor:local 0.9s done
+#12 DONE 1.9s
+
+#13 [migrate] resolving provenance for metadata file
+#13 DONE 0.0s
+ migrate  Built
+ Network uptime-verify_default  Creating
+ Network uptime-verify_default  Created
+ Volume "uptime-verify_db-data"  Creating
+ Volume "uptime-verify_db-data"  Created
+ Container uptime-verify-db-1  Creating
+ Container uptime-verify-demo-target-1  Creating
+ Container uptime-verify-demo-target-1  Created
+ Container uptime-verify-db-1  Created
+ Container uptime-verify-migrate-1  Creating
+ Container uptime-verify-migrate-1  Created
+ Container uptime-verify-worker-1  Creating
+ Container uptime-verify-api-1  Creating
+ Container uptime-verify-worker-1  Created
+ Container uptime-verify-api-1  Created
+ Container uptime-verify-demo-target-1  Starting
+ Container uptime-verify-db-1  Starting
+ Container uptime-verify-db-1  Started
+ Container uptime-verify-db-1  Waiting
+ Container uptime-verify-demo-target-1  Started
+ Container uptime-verify-db-1  Healthy
+ Container uptime-verify-migrate-1  Starting
+ Container uptime-verify-migrate-1  Started
+ Container uptime-verify-migrate-1  Waiting
+ Container uptime-verify-migrate-1  Waiting
+ Container uptime-verify-migrate-1  Exited
+ Container uptime-verify-worker-1  Starting
+ Container uptime-verify-migrate-1  Exited
+ Container uptime-verify-api-1  Starting
+ Container uptime-verify-worker-1  Started
+ Container uptime-verify-api-1  Started
+ Container uptime-verify-api-1  Waiting
+ Container uptime-verify-worker-1  Waiting
+ Container uptime-verify-demo-target-1  Waiting
+ Container uptime-verify-db-1  Waiting
+ Container uptime-verify-migrate-1  Waiting
+ Container uptime-verify-migrate-1  Exited
+ Container uptime-verify-demo-target-1  Healthy
+ Container uptime-verify-db-1  Healthy
+ Container uptime-verify-worker-1  Healthy
+ Container uptime-verify-api-1  Healthy
+++ set +x
+exit code: 0
+SERVICE       STATE     STATUS
+api           running   Up 4 seconds (healthy)
+db            running   Up 7 seconds (healthy)
+demo-target   running   Up 7 seconds
+migrate       exited    Exited (0) 4 seconds ago
+worker        running   Up 4 seconds
