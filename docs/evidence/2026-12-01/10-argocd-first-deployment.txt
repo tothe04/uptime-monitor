@@ -1,0 +1,55 @@
+# First deployment by Argo CD and the automatic staging promotion (2026-12-01)
+# Run after the first push of the deploy/ directory; CI run was green (link in the evidence index).
+
+## Git history on main (the bot commit was made by CI)
+df6f20f github-actions[bot] | Deploy 8693608 to staging
+8693608 Tóth Evelin | add: Kubernetes deployment, OpenTofu cluster, Argo CD and release automation
+68ea02e Tóth Evelin | update: Ignore major version updates in Dependabot
+59b1101 Tóth Evelin | add: image scanning, SBOM, GHCR publishing, release workflow and reproducible README
+
+## Argo CD applications
+NAME                 SYNC STATUS   HEALTH STATUS
+monitor-production   Synced        Healthy
+monitor-staging      Synced        Healthy
+
+## Digests in Git (deploy/overlays)
+staging:    sha256:7fbf2f0e040e3e0143540180f6ed8383f15dc69415a374ceef292840e0ef6ae4
+production: sha256:70cebc69f641d43a6109d136954adccbbb5484971453e0cabb8990100b5a4293
+
+## Pods (migrate job completed before the application started)
+NAME READY STATUS RESTARTS
+api-75ffb67f5f-gmvjh 1/1 Running 0
+demo-target-cdf4b8fdc-k2cq6 1/1 Running 0
+migrate-2mhqr 0/1 Completed 0
+postgres-0 1/1 Running 0
+worker-6d8c8cf79b-rz2zg 1/1 Running 0
+NAME READY STATUS RESTARTS
+api-7f44b49c47-bjmsm 1/1 Running 0
+api-7f44b49c47-jnnm7 1/1 Running 0
+migrate-ghnrt 0/1 Completed 0
+postgres-0 1/1 Running 0
+worker-849bffcd8-5kmts 1/1 Running 0
+worker-849bffcd8-nq7fv 1/1 Running 0
+
+## /version of the running builds
+staging:    {"version":"0.1.0","revision":"8693608192ae6ac1397b646de69c79e7f06727d6"}
+production: {"version":"0.1.0","revision":"59b11015135d4ac57de7a6c3103020c40f04f145"}
+
+## npm run smoke against staging, expecting revision 8693608... (the build that CI promoted)
+2026-12-01T22:22:37.521Z Flow 1: create a monitor
+2026-12-01T22:22:37.534Z   version 0.1.0, revision 8693608192ae6ac1397b646de69c79e7f06727d6
+2026-12-01T22:22:38.092Z   first successful check (0.5 s)
+2026-12-01T22:22:38.093Z Flow 2: outage, notification, recovery
+2026-12-01T22:22:53.556Z   incident opened (15.5 s)
+2026-12-01T22:22:54.589Z   incident.opened delivered (1.0 s)
+2026-12-01T22:22:58.705Z   incident resolved (4.1 s)
+2026-12-01T22:22:59.242Z   incident.resolved delivered (0.5 s)
+2026-12-01T22:22:59.262Z Flow 3: webhook receiver down, dead letter, manual retry
+2026-12-01T22:23:15.272Z   incident opened (16.0 s)
+2026-12-01T22:24:30.704Z   incident.opened is dead (75.4 s)
+2026-12-01T22:24:30.704Z   attempts: 5, last error: HTTP 503
+2026-12-01T22:24:31.733Z   incident resolved (1.0 s)
+2026-12-01T22:24:34.757Z   incident.resolved is held back behind the dead incident.opened
+2026-12-01T22:24:35.285Z   incident.resolved delivered (0.5 s)
+2026-12-01T22:24:35.291Z   received in order: incident.opened, incident.resolved
+2026-12-01T22:24:35.291Z SMOKE TEST PASSED

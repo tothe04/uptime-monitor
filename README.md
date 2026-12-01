@@ -250,7 +250,7 @@ Releasing and rolling back is done in Git, never in the cluster:
 
 - Every push to `main` that passes [CI](.github/workflows/ci.yml) publishes an image; CI then commits its digest to `deploy/overlays/staging/kustomization.yaml`, and Argo CD deploys it to staging.
 - To release to production, run the `promote-production` workflow (Actions tab, "Run workflow"). It opens a pull request that sets the production digest to the staging one; merging it deploys. This needs the repository setting "Allow GitHub Actions to create and approve pull requests".
-- To roll back, revert the commit that changed the digest (`git revert <commit>`, push). `/version` shows the revision that is running.
+- To roll back, revert the commit that changed the digest (`git revert <commit>`, push); Argo CD redeploys the previous image. Commits that only change `deploy/` do not run CI, so nothing rebuilds and promotes over the rollback. `/version` shows the revision that is running. Staging follows the newest code again with the next push that changes code.
 - Database migrations only move forward, so a version you roll back to must work with the newer schema (see ADR 0004).
 
 Remove everything, including the cluster and its data:

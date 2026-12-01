@@ -19,5 +19,6 @@ The system needs reproducible deployments to separate staging and production env
 - The database is a single instance on a persistent volume. That fits this system's size; real production use would need a managed or replicated database and backups (see the remaining work in the README).
 - Argo CD must be able to read the repository and the cluster the image registry. Both are public for this project; for private ones credentials would have to be added to the cluster.
 - The release commits are made by CI with the repository token and go straight to `main`. Branch protection that blocks direct pushes would have to allow that bot, or staging would have to be promoted through pull requests too.
+- CI ignores pushes that only change `deploy/` (the promotion and rollback commits). Their manifests are still checked in pull requests, but a direct push of a broken manifest is only caught by Argo CD, which then refuses to sync.
 - A slow CI run can finish after a newer one and then point staging at the older image; the next push corrects it.
 - The worker has no health endpoint yet, so Kubernetes cannot detect a hung worker.

@@ -8,6 +8,10 @@
 
 At the time of that run the workflow ([ci.yml](../../.github/workflows/ci.yml)) ran the type check, the unit tests, the integration tests against PostgreSQL 17 and the image build.
 
+## 2026-12-01: first deployment by Argo CD and automatic staging promotion
+
+[Argo CD status, digests, pods, /version and the smoke test of the promoted build](2026-12-01/10-argocd-first-deployment.txt). After the push, both applications became `Synced` and `Healthy`, CI committed the digest of the new image to the staging overlay (commit `df6f20f`, made by the CI bot), Argo CD rolled staging over to it without any manual step, and production kept the older image. The CI run link is still to be added. The upgrade and rollback drills are not done yet.
+
 ## 2026-12-01: Kubernetes cluster, staging and production
 
 Local runs: [cluster created by OpenTofu](2026-12-01/07-cluster-up.txt), [user flows in staging](2026-12-01/08-smoke-staging.txt), [summary of the manifest checks and the bug found](2026-12-01/09-kubernetes-summary.txt). **Not yet verified:** the deployment by Argo CD from the repository (the `deploy` directory has to be pushed first), CI's automatic staging promotion, the production promotion pull request, and an upgrade followed by a rollback.
