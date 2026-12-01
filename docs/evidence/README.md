@@ -8,6 +8,10 @@
 
 At the time of that run the workflow ([ci.yml](../../.github/workflows/ci.yml)) ran the type check, the unit tests, the integration tests against PostgreSQL 17 and the image build.
 
+## 2026-12-01: Kubernetes cluster, staging and production
+
+Local runs: [cluster created by OpenTofu](2026-12-01/07-cluster-up.txt), [user flows in staging](2026-12-01/08-smoke-staging.txt), [summary of the manifest checks and the bug found](2026-12-01/09-kubernetes-summary.txt). **Not yet verified:** the deployment by Argo CD from the repository (the `deploy` directory has to be pushed first), CI's automatic staging promotion, the production promotion pull request, and an upgrade followed by a rollback.
+
 ## 2026-12-01: full local re-test before the first push
 
 [Summary](2026-12-01/01-summary.txt), [SBOM](2026-12-01/03-sbom.cdx.json), [vulnerability report](2026-12-01/04-vulnerabilities.txt), [smoke test](2026-12-01/05-smoke.txt), [README followed in a clean copy](2026-12-01/06-readme-check.txt). Still local only: the new workflows have not run on GitHub.

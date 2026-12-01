@@ -1,0 +1,39 @@
+# Production runs the image digest in deploy/overlays/production. This workflow proposes to change it to
+# the digest staging runs, as a pull request. Merging the pull request is the approval; Argo CD then deploys.
+# Needs the repository setting "Allow GitHub Actions to create and approve pull requests".
+name: promote-production
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  propose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Open a pull request that promotes the staging image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/set-digest.ts deploy/overlays/production --from deploy/overlays/staging
+          if git diff --quiet; then
+            echo "Production already runs the staging image."
+            exit 0
+          fi
+          digest=$(node scripts/set-digest.ts deploy/overlays/staging --show)
+          branch="promote/production-${digest:7:12}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "Promote $digest to production"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "Promote the staging image to production" \
+            --body "Changes the production image to \`$digest\`, which is the image staging currently runs. Merge to deploy; revert the merge to roll back."

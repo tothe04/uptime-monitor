@@ -1,0 +1,25 @@
+# npm run cluster:up: OpenTofu creates the kind cluster, secrets and Argo CD (2026-12-01)
+# Filtered log: only the resource lines and the result. Secret values are never printed by OpenTofu.
+random_password.api_token["staging"]: Creation complete after 0s [id=none]
+random_password.postgres["production"]: Creation complete after 0s [id=none]
+random_password.postgres["staging"]: Creation complete after 0s [id=none]
+random_password.api_token["production"]: Creation complete after 0s [id=none]
+kind_cluster.this: Creation complete after 35s [id=uptime-monitor-kindest/node:v1.34.11@sha256:44e222ee2132dab25ff87301682f89eb82c7880ea3a1bf543bfe9708fd08d67d]
+kubernetes_namespace_v1.environment["production"]: Creation complete after 0s [id=monitor-production]
+kubernetes_namespace_v1.environment["staging"]: Creation complete after 0s [id=monitor-staging]
+kubernetes_secret_v1.app["production"]: Creation complete after 0s [id=monitor-production/monitor-secrets]
+kubernetes_secret_v1.app["staging"]: Creation complete after 0s [id=monitor-staging/monitor-secrets]
+helm_release.argocd: Creation complete after 1m5s [id=argocd]
+helm_release.applications: Creation complete after 1s [id=argocd-apps]
+Apply complete! Resources: 11 added, 0 changed, 0 destroyed.
+exit 0
+
+# Second run, node scripts/infra.ts plan (idempotency):
+No changes. Your infrastructure matches the configuration.
+
+# Cluster after the run (kubectl get nodes, kubectl get applications -n argocd)
+NAME                           STATUS   ROLES           AGE   VERSION
+uptime-monitor-control-plane   Ready    control-plane   11m   v1.34.11
+NAME                 SYNC STATUS   HEALTH STATUS
+monitor-production   Unknown       Healthy
+monitor-staging      Unknown       Healthy

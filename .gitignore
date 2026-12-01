@@ -3,3 +3,9 @@ node_modules/
 *.log
 backups/
 /.idea/
+
+# OpenTofu state holds the generated secrets; the kubeconfig is local
+infra/tofu/.terraform/
+infra/tofu/*.tfstate
+infra/tofu/*.tfstate.*
+infra/.kube/

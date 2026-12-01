@@ -1,0 +1,20 @@
+# Kubernetes manifests tested on the local cluster before the first Argo CD deployment (2026-12-01)
+This is a written summary of manual checks, not a raw command log.
+
+Static: kubectl kustomize renders both overlays; kubectl apply -k <overlay> --dry-run=server is accepted for staging and
+production; tofu validate and tofu fmt -check pass; actionlint passes on all workflows.
+
+Applied directly with kubectl apply -k (Argo CD could not deploy yet: the deploy/ directory was not pushed):
+- staging: postgres, migrate job, api, worker and demo-target became ready. Without Argo CD's sync waves the migrate job
+  started before the database was ready, failed twice and succeeded on the third attempt (backoffLimit 6).
+- /version returned revision 59b1101... ; /api without a token returned 401, with the token 200.
+- production: 2 api pods, 2 worker pods, 1 postgres pod, a PodDisruptionBudget; /version on 127.0.0.1:8082 returned 200.
+- npm run smoke against staging: passed (08-smoke-staging.txt).
+Afterwards both namespaces were emptied again so that Argo CD deploys them from Git.
+
+Finding: the first smoke run against staging failed. The demo target's readiness probe used /service, which returns 500 on
+purpose during the demo outage; Kubernetes removed the pod from the Service and the demo control calls could not connect.
+The probe now uses /webhook (always 200). After the fix the smoke test passed.
+
+Not yet verified at the time of this summary: the deployment by Argo CD from the Git repository, the staging promotion by CI,
+the promote-production workflow, and an upgrade followed by a rollback.

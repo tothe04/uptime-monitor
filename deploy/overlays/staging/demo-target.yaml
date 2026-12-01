@@ -1,0 +1,51 @@
+# A stand-in for a monitored service and a webhook receiver, so the user flows can be played in staging
+# (npm run smoke). It does not exist in production.
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-target
+  labels: { app.kubernetes.io/name: demo-target, app.kubernetes.io/part-of: uptime-monitor }
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  type: NodePort
+  selector: { app.kubernetes.io/name: demo-target }
+  ports:
+    - { name: http, port: 4000, targetPort: http, nodePort: 30040 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-target
+  labels: { app.kubernetes.io/name: demo-target, app.kubernetes.io/part-of: uptime-monitor }
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: demo-target }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: demo-target, app.kubernetes.io/part-of: uptime-monitor }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: demo-target
+          image: uptime-monitor
+          command: ["node", "scripts/demo-target.ts"]
+          ports:
+            - { name: http, containerPort: 4000 }
+          # /service fails on purpose while the demo outage is active, so it cannot be the probe.
+          readinessProbe:
+            httpGet: { path: /webhook, port: http }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { cpu: 200m, memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }

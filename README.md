@@ -204,6 +204,61 @@ docker rm -f -v monitor-test-db
 
 `npm run smoke` plays the three flows against the running Compose environment (see Quick start). Recorded results: [docs/evidence](docs/evidence).
 
+## Kubernetes: staging and production
+
+The system also runs on a local Kubernetes cluster (kind) with two environments, `monitor-staging` and `monitor-production`, deployed by Argo CD from this repository. Requirements: Docker and Node.js 24 (everything else runs in a container); `kubectl` is optional, for looking around. Decisions: [ADR 0004](docs/adr/0004-kubernetes-and-gitops.md), [ADR 0005](docs/adr/0005-opentofu-for-the-cluster.md).
+
+```bash
+npm ci
+npm run cluster:up
+```
+
+The first run downloads about 1 GB (tool container, OpenTofu providers, Argo CD images) and takes several minutes. It creates the cluster, a random database password and API token for each environment (kept only in the cluster and in the git-ignored OpenTofu state), and Argo CD with one application per environment. Argo CD then deploys what is in [deploy/overlays](deploy/overlays) on the `main` branch of this repository (`https://github.com/tothe04/uptime-monitor.git`; to use a fork, set `repo_url` in [infra/tofu/variables.tf](infra/tofu/variables.tf) and the image name in the overlays). Watch it:
+
+```bash
+export KUBECONFIG="$PWD/infra/.kube/config"
+kubectl get applications -n argocd
+kubectl get pods -A
+```
+
+```powershell
+$env:KUBECONFIG = "$PWD\infra\.kube\config"
+kubectl get applications -n argocd
+kubectl get pods -A
+```
+
+Both applications should become `Synced` and `Healthy` after a few minutes. The environments are published on the local machine only:
+
+| Environment | API | Notes |
+|---|---|---|
+| staging | `http://127.0.0.1:8081` | one API and one worker, plus the demo target on `http://127.0.0.1:8040` |
+| production | `http://127.0.0.1:8082` | two APIs and two workers |
+
+Check which version runs, and play the three user flows against staging (the token comes from the OpenTofu state):
+
+```bash
+curl http://127.0.0.1:8081/version
+API_URL=http://127.0.0.1:8081 DEMO_URL=http://127.0.0.1:8040 API_TOKEN=$(npm run --silent tofu -- output -raw staging_api_token) npm run smoke
+```
+
+```powershell
+curl.exe http://127.0.0.1:8081/version
+$env:API_URL = 'http://127.0.0.1:8081'; $env:DEMO_URL = 'http://127.0.0.1:8040'; $env:API_TOKEN = (npm run --silent tofu -- output -raw staging_api_token); npm run smoke
+```
+
+Releasing and rolling back is done in Git, never in the cluster:
+
+- Every push to `main` that passes [CI](.github/workflows/ci.yml) publishes an image; CI then commits its digest to `deploy/overlays/staging/kustomization.yaml`, and Argo CD deploys it to staging.
+- To release to production, run the `promote-production` workflow (Actions tab, "Run workflow"). It opens a pull request that sets the production digest to the staging one; merging it deploys. This needs the repository setting "Allow GitHub Actions to create and approve pull requests".
+- To roll back, revert the commit that changed the digest (`git revert <commit>`, push). `/version` shows the revision that is running.
+- Database migrations only move forward, so a version you roll back to must work with the newer schema (see ADR 0004).
+
+Remove everything, including the cluster and its data:
+
+```bash
+npm run cluster:down
+```
+
 ## Artifacts and releases
 
 On every push to `main`, [CI](.github/workflows/ci.yml) runs the tests, scans the Git history for secrets (gitleaks), builds the image, creates a CycloneDX SBOM, scans for vulnerabilities (Trivy), smoke tests the image and only then publishes it as `ghcr.io/<owner>/<repository>:sha-<commit>`. Pull requests run the same checks without publishing. The SBOM, the vulnerability report and the smoke test output are attached to each run as the `reports` artifact.
