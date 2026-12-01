@@ -1,13 +1,25 @@
 name: ci
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  # Scanners are pinned by digest: a moved tag cannot change what runs.
+  TRIVY: ghcr.io/aquasecurity/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+  GITLEAKS: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     services:
       postgres:
-        image: postgres:17-alpine
+        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
         env:
           POSTGRES_PASSWORD: ci-only-password
           POSTGRES_DB: monitor_test
@@ -16,8 +28,8 @@ jobs:
           --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
           --health-interval 2s --health-retries 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: npm
@@ -27,4 +39,93 @@ jobs:
       - run: npm run test:integration
         env:
           TEST_DATABASE_URL: postgres://postgres:ci-only-password@localhost:5432/monitor_test
-      - run: docker build -t uptime-monitor:ci .
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # scan the whole history
+      - name: Scan Git history for secrets
+        run: docker run --rm -v "$PWD:/repo:ro" "$GITLEAKS" git /repo --redact --verbose
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Build image
+        run: |
+          docker build --build-arg GIT_SHA="$GITHUB_SHA" -t uptime-monitor:ci .
+          mkdir reports
+          docker save -o image.tar uptime-monitor:ci
+      - name: Generate SBOM (CycloneDX)
+        run: >-
+          docker run --rm -v "$PWD:/work" "$TRIVY" image --input /work/image.tar
+          --format cyclonedx --output /work/reports/sbom.cdx.json
+      - name: Report all known vulnerabilities
+        run: >-
+          docker run --rm -v "$PWD:/work" "$TRIVY" image --input /work/image.tar
+          --scanners vuln --format table --output /work/reports/vulnerabilities.txt
+      - name: Fail on fixable HIGH or CRITICAL vulnerabilities and embedded secrets
+        run: >-
+          docker run --rm -v "$PWD:/work" "$TRIVY" image --input /work/image.tar
+          --scanners vuln,secret --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+      - name: Check the Dockerfile for misconfigurations
+        run: >-
+          docker run --rm -v "$PWD:/work:ro" "$TRIVY" config
+          --severity HIGH,CRITICAL --exit-code 1 /work/Dockerfile
+      - name: Smoke test the built image
+        env:
+          APP_IMAGE: uptime-monitor:ci
+          EXPECTED_REVISION: ${{ github.sha }}
+        run: |
+          set -o pipefail
+          npm run init-env
+          docker compose up -d --no-build --wait
+          npm run smoke | tee reports/smoke.txt
+      - name: Show service logs
+        if: failure()
+        env:
+          APP_IMAGE: uptime-monitor:ci
+        run: docker compose logs --no-color
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reports
+          path: reports/
+      # The publish job pushes exactly this tested and scanned image.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: image
+          path: image.tar
+          retention-days: 1
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, secrets, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+      - name: Push to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker load -i image.tar
+          docker tag uptime-monitor:ci "$image:sha-$GITHUB_SHA"
+          docker push "$image:sha-$GITHUB_SHA"
+          digest=$(docker image inspect "$image:sha-$GITHUB_SHA" --format '{{index .RepoDigests 0}}')
+          echo "Published \`$digest\` (tag \`sha-$GITHUB_SHA\`)" >> "$GITHUB_STEP_SUMMARY"

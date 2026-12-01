@@ -1,8 +1,38 @@
 # Evidence
 
+## Continuous integration
+
+| Date recorded | Run | Result |
+|---|---|---|
+| 2026-11-30 | [GitHub Actions run 46507405281](https://github.com/tothe04/uptime-monitor/actions/runs/46507405281) | passed (as seen by the repository owner) |
+
+At the time of that run the workflow ([ci.yml](../../.github/workflows/ci.yml)) ran the type check, the unit tests, the integration tests against PostgreSQL 17 and the image build.
+
+## 2026-12-01: full local re-test before the first push
+
+[Summary](2026-12-01/01-summary.txt), [SBOM](2026-12-01/03-sbom.cdx.json), [vulnerability report](2026-12-01/04-vulnerabilities.txt), [smoke test](2026-12-01/05-smoke.txt), [README followed in a clean copy](2026-12-01/06-readme-check.txt). Still local only: the new workflows have not run on GitHub.
+
+The re-test found a real problem. The vulnerability database had been updated, and the image from the day before now failed the Trivy gate because of a fixable HIGH OpenSSL finding (CVE-2026-124709). A newer base image did not help, so the Dockerfile now upgrades the operating system packages while building ([ADR 0003](../adr/0003-artifacts-and-supply-chain.md)). The final image has 0 known vulnerabilities and passes the gate. The workflow files also passed actionlint.
+
+## 2026-11-30: artifacts, security scans and SBOM
+
+These files describe the first build of that day; its base image was replaced on 2026-12-01 (see above).
+
+**Local runs only.** They used the working tree on top of commit `a9859bd` with the changes not yet committed. The extended CI workflow, the publishing to GHCR and the release workflow have **not run on GitHub yet**.
+
+| File | Content | Result |
+|---|---|---|
+| [01](2026-11-30/01-integration.txt) | integration tests including `/version` (Windows) | 8 passed, 1 skipped |
+| [02](2026-11-30/02-secret-scan.txt) | gitleaks on history and files, plus a detection check with a planted fake token | no leaks; planted token detected |
+| [03](2026-11-30/03-sbom.cdx.json) | CycloneDX SBOM of the image | generated |
+| [04](2026-11-30/04-vulnerabilities.txt) | Trivy report of all findings | 7 medium, 4 low in Alpine packages; 0 in Node packages; 0 high or critical |
+| [05](2026-11-30/05-smoke.txt) | the three user flows against that image | passed |
+
+The Trivy gate (fixable HIGH or CRITICAL findings and embedded secrets) and the Dockerfile misconfiguration check both exited with code 0. Some of the medium and low findings already have fixed Alpine packages (for example OpenSSL and zlib); they do not block the build and should disappear with a base image update.
+
 ## 2026-11-27: fixes for four bugs and one test safety gap
 
-Environment: Windows 11, Node.js 24.15.0, Docker Engine 28.0.4, PostgreSQL 17 (`postgres:17-alpine`). The outputs come from local runs; the repository had no commit at the time, so they cannot be tied to a commit id. **There is no GitHub Actions run yet.**
+Environment: Windows 11, Node.js 24.15.0, Docker Engine 28.0.4, PostgreSQL 17 (`postgres:17-alpine`). The outputs come from local runs; the repository had no commit at the time, so they cannot be tied to a commit id. The CI run listed above happened later.
 
 The files were recorded with Hungarian title lines. On 2026-11-30 these titles (and one annotation in file 08) were translated into English, and the README section, which was in Hungarian, was removed from file 14. The command output was not changed.
 

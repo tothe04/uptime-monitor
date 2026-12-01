@@ -62,6 +62,13 @@ async function check(id: number): Promise<void> {
 const deliveries = async () => (await app.inject({ url: '/api/deliveries', headers })).json();
 const makeDue = () => pool.query('UPDATE deliveries SET next_attempt_at = now()');
 
+test('reports the running version without a token', async () => {
+  const response = await app.inject({ url: '/version' });
+  assert.equal(response.statusCode, 200);
+  assert.match(response.json().version, /^\d+\.\d+\.\d+/);
+  assert.ok(response.json().revision);
+});
+
 test('rejects missing token and invalid input', async () => {
   assert.equal((await app.inject({ url: '/api/monitors' })).statusCode, 401);
   const bad = await app.inject({

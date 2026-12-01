@@ -1,11 +1,14 @@
 // Plays the three documented user flows against the running Compose environment.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-const api = process.env.API_URL ?? 'http://127.0.0.1:3000';
-const demo = process.env.DEMO_URL ?? 'http://127.0.0.1:4000';
-const token = process.env.API_TOKEN ?? /^API_TOKEN=(.+)$/m.exec(readFileSync('.env', 'utf8'))?.[1];
+// Settings come from the environment or from .env, which Docker Compose reads as well.
+const dotenv = existsSync('.env') ? readFileSync('.env', 'utf8') : '';
+const setting = (name: string) => process.env[name] ?? new RegExp(`^${name}=(.+)$`, 'm').exec(dotenv)?.[1];
+const api = process.env.API_URL ?? `http://127.0.0.1:${setting('API_PORT') ?? 3000}`;
+const demo = process.env.DEMO_URL ?? `http://127.0.0.1:${setting('DEMO_PORT') ?? 4000}`;
+const token = setting('API_TOKEN');
 assert.ok(token, 'API_TOKEN is missing');
 
 const step = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
@@ -43,6 +46,9 @@ await call(`${demo}/webhook/up`, 'POST');
 
 step('Flow 1: create a monitor');
 await call(`${api}/readyz`);
+const build = await call(`${api}/version`);
+step(`  version ${build.version}, revision ${build.revision}`);
+if (process.env.EXPECTED_REVISION) assert.equal(build.revision, process.env.EXPECTED_REVISION);
 const monitor = await call(`${api}/api/monitors`, 'POST', {
   name: 'smoke', url: 'http://demo-target:4000/service',
   webhookUrl: 'http://demo-target:4000/webhook', intervalSeconds: 5,

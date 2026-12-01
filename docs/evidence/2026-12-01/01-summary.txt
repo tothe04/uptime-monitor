@@ -1,0 +1,20 @@
+# Full local re-test before the first push (2026-12-01)
+Working tree on top of commit a9859bd, changes not yet committed.
+
+actionlint 1.7.12 on .github/workflows: no findings (a copy with a deliberately wrong "needs" was rejected: control check)
+npm run typecheck: clean
+npm test: 10 passed, 0 failed
+docker compose config: valid
+Integration tests, Windows: 8 passed, 1 skipped (SIGTERM test cannot run on Windows)
+Integration tests, Linux (node:24-alpine, PostgreSQL 17): 9 passed, 0 failed, 0 skipped
+gitleaks, Git history (2 commits): no leaks
+gitleaks, working files: no leaks
+Trivy SBOM (CycloneDX 1.7): 87 components
+
+Finding during the re-test
+1. First build (base image pinned on 2026-11-27): Trivy gate FAILED, exit 1.
+   HIGH CVE-2026-124709 in libcrypto3 and libssl3 (OpenSSL 3.5.9-r0, fixed in 3.5.9-r2). 18 findings in total.
+   The vulnerability database had been updated since the previous day.
+2. Base image pin updated to the node:24-alpine published on 2026-12-01 (Node 24.23.0): the same OpenSSL was still included, gate still FAILED.
+3. Dockerfile now runs "apk upgrade --no-cache": 0 vulnerabilities, Trivy gate exit 0, Dockerfile check exit 0.
+4. Smoke test against the final image: passed (05-smoke.txt). No npm in the image, runs as user "node".

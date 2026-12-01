@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Pool } from './db.ts';
+import { buildInfo } from './version.ts';
 
 const httpUrl = { type: 'string', maxLength: 2000, pattern: '^https?://[^\\s]+$' };
 
@@ -38,6 +39,7 @@ export function buildApp(pool: Pool, apiToken: string, logger = true): FastifyIn
   const expected = digest(`Bearer ${apiToken}`);
 
   app.get('/healthz', async () => ({ status: 'ok' }));
+  app.get('/version', async () => buildInfo);
   app.get('/readyz', async (_request, reply) => {
     try {
       await pool.query('SELECT 1 FROM monitors LIMIT 1');

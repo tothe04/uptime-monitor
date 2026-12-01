@@ -1,5 +1,5 @@
 x-app: &app
-  image: uptime-monitor:local
+  image: ${APP_IMAGE:-uptime-monitor:local}
   # Only "migrate" builds the image; several parallel builds of one tag collide.
   pull_policy: never
 
@@ -7,7 +7,7 @@ x-db-url: &db-url postgres://monitor:${POSTGRES_PASSWORD:?run npm run init-env f
 
 services:
   db:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     environment:
       POSTGRES_USER: monitor
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run npm run init-env first}
@@ -22,7 +22,10 @@ services:
 
   migrate:
     <<: *app
-    build: .
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}
     pull_policy: build
     command: ["node", "src/migrate.ts"]
     environment:
@@ -36,7 +39,7 @@ services:
       DATABASE_URL: *db-url
       API_TOKEN: ${API_TOKEN:?run npm run init-env first}
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${API_PORT:-3000}:3000"
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:
@@ -58,7 +61,7 @@ services:
     <<: *app
     command: ["node", "scripts/demo-target.ts"]
     ports:
-      - "127.0.0.1:4000:4000"
+      - "127.0.0.1:${DEMO_PORT:-4000}:4000"
 
 volumes:
   db-data:

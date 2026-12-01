@@ -1,0 +1,18 @@
+# npm run smoke against the locally built and scanned image (ports changed to 13000/14000)
+2026-12-01T20:21:36.541Z Flow 1: create a monitor
+2026-12-01T20:21:36.555Z   version 0.1.0, revision a9859bd5f05b6f44a03e506593c3032b05326605
+2026-12-01T20:21:37.097Z   first successful check (0.5 s)
+2026-12-01T20:21:37.097Z Flow 2: outage, notification, recovery
+2026-12-01T20:21:52.536Z   incident opened (15.4 s)
+2026-12-01T20:21:53.569Z   incident.opened delivered (1.0 s)
+2026-12-01T20:21:57.685Z   incident resolved (4.1 s)
+2026-12-01T20:21:58.715Z   incident.resolved delivered (1.0 s)
+2026-12-01T20:21:58.721Z Flow 3: webhook receiver down, dead letter, manual retry
+2026-12-01T20:22:13.125Z   incident opened (14.4 s)
+2026-12-01T20:23:28.858Z   incident.opened is dead (75.7 s)
+2026-12-01T20:23:28.859Z   attempts: 5, last error: HTTP 503
+2026-12-01T20:23:32.973Z   incident resolved (4.1 s)
+2026-12-01T20:23:35.990Z   incident.resolved is held back behind the dead incident.opened
+2026-12-01T20:23:36.519Z   incident.resolved delivered (0.5 s)
+2026-12-01T20:23:36.521Z   received in order: incident.opened, incident.resolved
+2026-12-01T20:23:36.521Z SMOKE TEST PASSED
