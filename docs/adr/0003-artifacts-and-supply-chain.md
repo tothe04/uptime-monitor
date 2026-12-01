@@ -8,7 +8,7 @@ Deployments need an identifiable artifact that can be rolled back to. A compromi
 - A `vX.Y.Z` Git tag only adds a version tag to that image. Deployments should reference the digest.
 - Trivy produces the vulnerability report and the CycloneDX SBOM; gitleaks scans the Git history.
 - The build fails on HIGH or CRITICAL findings that have a fix. All findings are still reported.
-- Actions are pinned by commit SHA, container images by digest. Scanners run as containers without access to the Docker socket. Dependabot proposes updates after a 7-day cooldown.
+- Actions are pinned by commit SHA, container images by digest. Scanners run as containers without access to the Docker socket. Dependabot proposes updates after a 7-day cooldown. Major version jumps of npm packages and container images are ignored: its first proposals (PostgreSQL 19, Node 25, TypeScript 7) would have broken the data volume or left the supported Node LTS line, and are decided by hand.
 - The runtime image contains no package manager. Operating system packages are upgraded while building (`apk upgrade`), because Alpine publishes fixes before the Node image is rebuilt: on 2026-12-01 a fixable HIGH OpenSSL finding failed the scan even on the newest base image.
 
 ## Consequences
