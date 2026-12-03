@@ -29,6 +29,7 @@ The four bugs: a `resolved` notification overtaking a `dead` `opened` one; the l
 
 | File | Shows |
 |---|---|
+| [fresh-clone](reproducibility/fresh-clone.txt) | the whole README followed from a clean clone of GitHub: quick start, tests, backup and restore, `cluster:up` (115 s, all applications healthy after 267 s), smoke test on staging, monitoring, `cluster:down` |
 | [readme-check](reproducibility/readme-check.txt) | the README followed in a clean copy of the repository |
 
 ## Deployment, environments, GitOps, IaC

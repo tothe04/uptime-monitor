@@ -96,7 +96,7 @@ TEST_DATABASE_URL=postgres://postgres:test-only@127.0.0.1:5433/monitor_test npm 
 docker rm -f -v monitor-test-db
 ```
 
-In PowerShell set the variable first: `$env:TEST_DATABASE_URL = 'postgres://postgres:test-only@127.0.0.1:5433/monitor_test'`. Give the database a few seconds to start. The SIGTERM test is skipped on Windows and runs in CI.
+In PowerShell set the variable first: `$env:TEST_DATABASE_URL = 'postgres://postgres:test-only@127.0.0.1:5433/monitor_test'`. The tests wait up to 30 s for the database to start. The SIGTERM test is skipped on Windows and runs in CI.
 
 ## Kubernetes: staging and production
 

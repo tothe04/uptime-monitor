@@ -1,0 +1,139 @@
+# Trial of the README from a clean clone of the public repository (2026-12-03)
+# The repository was cloned from GitHub into an empty folder. The Docker image cache of the machine was kept for the Compose part.
+
+## Compose, tests, backup and restore (clone of ff58fe1)
+$ git clone https://github.com/tothe04/uptime-monitor.git
+Cloning into 'uptime-monitor-fresh'...
+commit ff58fe1 Merge pull request #9 from tothe04/promote/production-b33f2c5a4a9b
+. .. .dockerignore .env.example .git .gitattributes .github .gitignore Dockerfile README.md compose.yaml deploy docs infra migrations package-lock.json package.json scripts src test tsconfig.json 
+$ npm ci
+
+added 69 packages in 8s
+$ npm run init-env
+.env created
+# Port 3000 is used by another stack on this machine: API_PORT=3100 DEMO_PORT=4100 (README troubleshooting)
+$ docker compose up -d --build --wait
+ Container uptime-monitor-fresh-migrate-1  Exited
+ Container uptime-monitor-fresh-demo-target-1  Healthy
+ Container uptime-monitor-fresh-worker-1  Healthy
+ Container uptime-monitor-fresh-api-1  Healthy
+api Up 4 seconds (healthy)
+db Up 10 seconds (healthy)
+demo-target Up 10 seconds
+worker Up 4 seconds
+$ curl http://localhost:3100/readyz
+{"status":"ready"}
+$ npm run smoke
+2026-12-03T20:55:37.533Z Flow 1: create a monitor
+2026-12-03T20:55:37.555Z   version 0.1.0, revision unknown
+2026-12-03T20:55:38.626Z   first successful check (1.0 s)
+2026-12-03T20:55:38.626Z Flow 2: outage, notification, recovery
+2026-12-03T20:55:53.602Z   incident opened (15.0 s)
+2026-12-03T20:55:54.635Z   incident.opened delivered (1.0 s)
+2026-12-03T20:55:58.772Z   incident resolved (4.1 s)
+2026-12-03T20:55:59.285Z   incident.resolved delivered (0.5 s)
+2026-12-03T20:55:59.290Z Flow 3: webhook receiver down, dead letter, manual retry
+2026-12-03T20:56:14.798Z   incident opened (15.5 s)
+2026-12-03T20:57:32.190Z   incident.opened is dead (77.4 s)
+2026-12-03T20:57:32.190Z   attempts: 5, last error: HTTP 503
+2026-12-03T20:57:37.356Z   incident resolved (5.2 s)
+2026-12-03T20:57:40.374Z   incident.resolved is held back behind the dead incident.opened
+2026-12-03T20:57:41.421Z   incident.resolved delivered (1.0 s)
+2026-12-03T20:57:41.424Z   received in order: incident.opened, incident.resolved
+2026-12-03T20:57:41.424Z SMOKE TEST PASSED
+exit 0
+$ docker compose logs worker (last 2 lines)
+{"time":"2026-12-03T20:57:31.299Z","level":"info","msg":"check recorded","monitorId":1,"ok":false,"statusCode":500,"error":null,"latencyMs":4}
+{"time":"2026-12-03T20:57:37.132Z","level":"info","msg":"check recorded","monitorId":1,"ok":true,"statusCode":200,"error":null,"latencyMs":3}
+
+$ node scripts/db.ts backup compose / restore compose <file> --yes
+11345 bytes written
+backups/compose-2026-12-03T20-57-48-701Z.dump
+restore finished
+exit 0
+readyz after restore: 200
+$ npm run typecheck && npm test
+
+ℹ tests 15
+ℹ pass 15
+ℹ fail 0
+$ integration tests as in the README
+Error: Connection terminated unexpectedly
+ℹ tests 8
+ℹ pass 6
+ℹ fail 1
+ℹ skipped 1
+first attempt exit 1
+$ docker compose down -v
+ Volume uptime-monitor-fresh_db-data  Removed
+ Network uptime-monitor-fresh_default  Removed
+
+# Finding: the integration tests failed when started immediately after 'docker run' (database still starting).
+# Fixed in test/support/test-database.ts (waits up to 30 s); the fixed file was copied into the clone and the same commands rerun:
+ℹ tests 12
+ℹ pass 11
+ℹ fail 0
+ℹ skipped 1
+exit 0
+
+ℹ pass 15
+ℹ fail 0
+
+## Kubernetes
+# Kubernetes from a new clone of GitHub main (ff58fe1). Only change: infra/tofu/trial.auto.tfvars sets
+# cluster_name = uptime-monitor-fresh, because the machine's original cluster (stopped for the trial) has the default name.
+# An earlier attempt failed because the machine's system disk filled up; Docker's disk image was then moved to another drive.
+$ npm run cluster:up
+exit 0 after 115 s
+Apply complete! Resources: 11 added, 0 changed, 0 destroyed.
+all three applications Synced and Healthy 267 s after the start (count: 3)
+$ kubectl get applications -n argocd
+NAME                 SYNC STATUS   HEALTH STATUS
+monitor-production   Synced        Healthy
+monitor-staging      Synced        Healthy
+monitoring           Synced        Healthy
+monitor-production api-68f7f588bd-24s8j 1/1 Running 0
+monitor-production api-68f7f588bd-rkndt 1/1 Running 0
+monitor-production migrate-cmg72 0/1 Completed 0
+monitor-production postgres-0 1/1 Running 0
+monitor-production worker-76954cbb9-nf6nz 1/1 Running 0
+monitor-production worker-76954cbb9-qvvfr 1/1 Running 0
+monitor-staging api-68f7f588bd-f5sqr 1/1 Running 0
+monitor-staging demo-target-76b759695-t2zfp 1/1 Running 0
+monitor-staging migrate-pndx8 0/1 Completed 0
+monitor-staging postgres-0 1/1 Running 0
+monitor-staging worker-76954cbb9-rgsrq 1/1 Running 0
+monitoring grafana-5d884fc86b-fb5np 1/1 Running 0
+monitoring prometheus-f884f4d8c-pjh4h 1/1 Running 0
+staging:    {"version":"0.1.0","revision":"09179e6efa9b44406cb8744c5cd1d4e20313a24a"}
+production: {"version":"0.1.0","revision":"09179e6efa9b44406cb8744c5cd1d4e20313a24a"}
+$ npm run smoke (staging, as in the README)
+2026-12-03T21:40:56.594Z Flow 1: create a monitor
+2026-12-03T21:40:56.607Z   version 0.1.0, revision 09179e6efa9b44406cb8744c5cd1d4e20313a24a
+2026-12-03T21:40:57.669Z   first successful check (1.0 s)
+2026-12-03T21:40:57.669Z Flow 2: outage, notification, recovery
+2026-12-03T21:41:12.645Z   incident opened (15.0 s)
+2026-12-03T21:41:13.686Z   incident.opened delivered (1.0 s)
+2026-12-03T21:41:17.887Z   incident resolved (4.2 s)
+2026-12-03T21:41:18.421Z   incident.resolved delivered (0.5 s)
+2026-12-03T21:41:18.431Z Flow 3: webhook receiver down, dead letter, manual retry
+2026-12-03T21:41:33.922Z   incident opened (15.5 s)
+2026-12-03T21:42:49.742Z   incident.opened is dead (75.8 s)
+2026-12-03T21:42:49.742Z   attempts: 5, last error: HTTP 503
+2026-12-03T21:42:50.760Z   incident resolved (1.0 s)
+2026-12-03T21:42:53.773Z   incident.resolved is held back behind the dead incident.opened
+2026-12-03T21:42:54.820Z   incident.resolved delivered (1.0 s)
+2026-12-03T21:42:54.827Z   received in order: incident.opened, incident.resolved
+2026-12-03T21:42:54.828Z SMOKE TEST PASSED
+exit 0
+$ kubectl -n monitoring port-forward (grafana, prometheus)
+grafana dashboard API: 200
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"environment":"staging"},"value":[1796334181.240,"2"]},{"metric":{"environment":"production"},"value":[1796334181.240,"4"]}]}}
+$ node scripts/db.ts backup staging / restore staging <file> --yes
+backups/staging-2026-12-03T21-43-01-553Z.dump
+restore finished
+exit 0
+$ npm run cluster:down
+Destroy complete! Resources: 11 destroyed.
+exit 0
+0
