@@ -1,0 +1,18 @@
+# Roll forward: promotion of a newer build to production through a pull request (2026-12-03)
+# CI built commit d49b84b and committed its digest to staging (5e6cb5e); the promote-production workflow opened pull request #7;
+# merging it (7d20699) made Argo CD deploy the same image to production.
+
+7d20699 tothe04 | Merge pull request #7 from tothe04/promote/production-5f6ddd973d48
+ea7a80a github-actions[bot] | Promote sha256:5f6ddd973d48e402a303019498125b5105b9adc563dc90174bc2083f7e89d24f to production
+5e6cb5e github-actions[bot] | Deploy d49b84b to staging
+d49b84b Tóth Evelin | add: record the production rollback drill, skip CI for documentation changes
+
+staging digest:    sha256:5f6ddd973d48e402a303019498125b5105b9adc563dc90174bc2083f7e89d24f
+production digest: sha256:5f6ddd973d48e402a303019498125b5105b9adc563dc90174bc2083f7e89d24f
+
+NAME                 SYNC STATUS   HEALTH STATUS
+monitor-production   Synced        Healthy
+monitor-staging      Synced        Healthy
+
+staging:    {"version":"0.1.0","revision":"d49b84bb9a016b3ac89379914ae9e7239bed88b2"}
+production: {"version":"0.1.0","revision":"d49b84bb9a016b3ac89379914ae9e7239bed88b2"}

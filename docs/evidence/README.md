@@ -10,6 +10,8 @@ At the time of that run the workflow ([ci.yml](../../.github/workflows/ci.yml)) 
 
 ## 2026-12-03: production rollback through Git
 
+Afterwards a newer build was promoted again by pull request: [roll forward](2026-12-03/02-roll-forward-production.txt); both environments ran the same image.
+
 [Rollback drill](2026-12-03/01-rollback-production.txt): the promotion commit was reverted, Argo CD redeployed the previous build, 120 of 120 availability probes succeeded and the old version answered 56 seconds after the revert commit (with a manual refresh of Argo CD). The versions did not differ in database schema.
 
 ## 2026-12-01: failure drill with a broken release
