@@ -8,13 +8,21 @@
 
 At the time of that run the workflow ([ci.yml](../../.github/workflows/ci.yml)) ran the type check, the unit tests, the integration tests against PostgreSQL 17 and the image build.
 
+## 2026-12-03: production rollback through Git
+
+[Rollback drill](2026-12-03/01-rollback-production.txt): the promotion commit was reverted, Argo CD redeployed the previous build, 120 of 120 availability probes succeeded and the old version answered 56 seconds after the revert commit (with a manual refresh of Argo CD). The versions did not differ in database schema.
+
+## 2026-12-01: failure drill with a broken release
+
+[Broken staging release and recovery](2026-12-01/11-failure-drill-bad-release.txt): an image that does not exist was released to staging; the migration job failed before the application was touched and staging kept serving (45 of 45 probes). The revert was blocked by the waiting job and had to be unblocked by hand; the job has a deadline since then (not re-drilled).
+
 ## 2026-12-01: first deployment by Argo CD and automatic staging promotion
 
-[Argo CD status, digests, pods, /version and the smoke test of the promoted build](2026-12-01/10-argocd-first-deployment.txt). After the push, both applications became `Synced` and `Healthy`, CI committed the digest of the new image to the staging overlay (commit `df6f20f`, made by the CI bot), Argo CD rolled staging over to it without any manual step, and production kept the older image. The CI run link is still to be added. The upgrade and rollback drills are not done yet.
+[Argo CD status, digests, pods, /version and the smoke test of the promoted build](2026-12-01/10-argocd-first-deployment.txt). After the push, both applications became `Synced` and `Healthy`, CI committed the digest of the new image to the staging overlay (commit `df6f20f`, made by the CI bot), Argo CD rolled staging over to it without any manual step, and production kept the older image. The CI run link is still to be added. The upgrade to production through the pull request and the drills followed (see above).
 
 ## 2026-12-01: Kubernetes cluster, staging and production
 
-Local runs: [cluster created by OpenTofu](2026-12-01/07-cluster-up.txt), [user flows in staging](2026-12-01/08-smoke-staging.txt), [summary of the manifest checks and the bug found](2026-12-01/09-kubernetes-summary.txt). **Not yet verified:** the deployment by Argo CD from the repository (the `deploy` directory has to be pushed first), CI's automatic staging promotion, the production promotion pull request, and an upgrade followed by a rollback.
+Local runs: [cluster created by OpenTofu](2026-12-01/07-cluster-up.txt), [user flows in staging](2026-12-01/08-smoke-staging.txt), [summary of the manifest checks and the bug found](2026-12-01/09-kubernetes-summary.txt). The parts that needed the repository (Argo CD, the promotions, upgrade and rollback) were verified later, see above.
 
 ## 2026-12-01: full local re-test before the first push
 

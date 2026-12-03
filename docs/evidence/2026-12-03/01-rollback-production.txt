@@ -1,0 +1,40 @@
+# Rollback drill: production back to the previous version through Git (2026-12-03)
+# Before: production ran the build of commit b68f126 (promoted by pull request #6, commit 9710789).
+# Action: git revert 9710789, pushed as commit 421881b (committed 18:56:08 local time). Only deploy/ changed, so CI did not run.
+# Method: a probe requested http://127.0.0.1:8082/readyz and /version about every 2 seconds; lines are written when something changes.
+# Argo CD was asked to refresh the application right after the push (without that it notices a commit within about 3 minutes).
+
+18:52:39 readyz=200 revision=b68f126 argo=Synced/Healthy/Succeeded git=c6c34e8 probes_ok=1 failed=0
+18:56:39 readyz=200 revision=b68f126 argo=OutOfSync/Healthy/Running git=421881b probes_ok=96 failed=0
+18:56:54 readyz=200 revision=b68f126 argo=Synced/Progressing/Succeeded git=421881b probes_ok=102 failed=0
+18:57:02 readyz=200 revision=59b1101 argo=Synced/Progressing/Succeeded git=421881b probes_ok=105 failed=0
+18:57:04 readyz=200 revision=59b1101 argo=Synced/Healthy/Succeeded git=421881b probes_ok=106 failed=0
+18:57:39 finished: probes_ok=120 failed=0 stable_after_rollback=15
+
+## Result
+- 120 of 120 probes succeeded: no failed request during the rollback.
+- Argo CD started the sync at 18:56:39; the previous version answered at 18:57:02 and the application was Healthy at 18:57:04,
+  25 seconds after the sync started and 56 seconds after the revert commit.
+- The migration job of the old version ran first and completed; the schema did not differ between the two versions, so this
+  drill does not show a rollback across a schema change.
+
+## State afterwards
+NAME                 SYNC STATUS   HEALTH STATUS
+monitor-production   Synced        Healthy
+monitor-staging      Synced        Healthy
+NAME READY STATUS RESTARTS
+api-7f44b49c47-cxdd9 1/1 Running 0
+api-7f44b49c47-gr7wm 1/1 Running 0
+migrate-tfzfh 0/1 Completed 0
+postgres-0 1/1 Running 1
+worker-849bffcd8-2mrkf 1/1 Running 0
+worker-849bffcd8-wh9xt 1/1 Running 0
+production: {"version":"0.1.0","revision":"59b11015135d4ac57de7a6c3103020c40f04f145"}
+
+## Git history of the production overlay
+421881b Tóth Evelin | Revert "Promote sha256:26cf6dc8c8c81959d3d4feaa343ec115d6f27aa9fc152ef2771b84018e7b9e39 to production"
+9710789 github-actions[bot] | Promote sha256:26cf6dc8c8c81959d3d4feaa343ec115d6f27aa9fc152ef2771b84018e7b9e39 to production
+8693608 Tóth Evelin | add: Kubernetes deployment, OpenTofu cluster, Argo CD and release automation
+
+## Note: before this drill the machine's Docker engine had been stopped. After starting the cluster node container again,
+## both environments returned to Synced and Healthy without other action (pods restarted once, databases kept).

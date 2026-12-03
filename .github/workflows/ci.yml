@@ -2,9 +2,9 @@ name: ci
 on:
   push:
     branches: [main]
-    # A change that only touches the deployment state (a promotion or a rollback) builds nothing:
-    # otherwise the new build would be promoted to staging and undo a rollback.
-    paths-ignore: ['deploy/**']
+    # A change that only touches the deployment state (a promotion or a rollback) or the documentation
+    # builds nothing: otherwise the new build would be promoted to staging and could undo a rollback.
+    paths-ignore: ['deploy/**', 'docs/**', '**.md']
   pull_request:
 permissions:
   contents: read
