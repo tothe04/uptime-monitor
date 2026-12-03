@@ -8,7 +8,7 @@ images:
   - name: uptime-monitor
     newName: ghcr.io/tothe04/uptime-monitor
     # Image digest staging runs. The release automation replaces it with the digest of every new build.
-    digest: sha256:f6f5d2a851f9bb3fa8b5c3fe523cf679554f011a365eb1d008815c81275d78c0
+    digest: sha256:5f6ddd973d48e402a303019498125b5105b9adc563dc90174bc2083f7e89d24f
 patches:
   - target: { kind: Service, name: api }
     patch: |-
