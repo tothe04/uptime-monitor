@@ -1,6 +1,6 @@
 # Tools for the local cluster, so that the host only needs Docker: OpenTofu, kubectl and the Docker CLI
 # (kind nodes are Docker containers). Binaries are verified against checksums written down here.
-FROM docker:28.0.4-cli@sha256:2bccc79fc5fed23d876bf244fa5fbe78c54bf6b6145a9483604306fd797237d5
+FROM docker:28.5.2-cli@sha256:625d9431a9f54c5a2bc90f24f0e1c3d55b1349fd857dd85035f98c2c9acbdd4d
 
 ARG TARGETARCH
 ARG TOFU_VERSION=1.13.11
