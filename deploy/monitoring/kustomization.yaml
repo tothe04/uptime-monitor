@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+resources:
+  - prometheus.yaml
+  - grafana.yaml
+# The generated names carry a content hash, so a changed configuration restarts its component.
+configMapGenerator:
+  - name: prometheus-config
+    files: [prometheus/prometheus.yml, prometheus/rules.yml]
+  - name: grafana-datasources
+    files: [grafana/datasources.yaml]
+  - name: grafana-dashboard-provider
+    files: [grafana/dashboards.yaml]
+  - name: grafana-dashboards
+    files: [grafana/uptime-monitor.json]

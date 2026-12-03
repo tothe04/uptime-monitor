@@ -12,6 +12,13 @@ export function intFromEnv(name: string, fallback: number): number {
   return value;
 }
 
+/** Makes the API's request logger write the same JSON shape as log(): time, level and msg. */
+export const requestLogFormat = {
+  base: null,
+  timestamp: () => `,"time":"${new Date().toISOString()}"`,
+  formatters: { level: (label: string) => ({ level: label }) },
+};
+
 export function log(level: 'info' | 'error', msg: string, fields: Record<string, unknown> = {}): void {
   console.log(JSON.stringify({ time: new Date().toISOString(), level, msg, ...fields }));
 }

@@ -38,6 +38,7 @@ services:
     environment:
       DATABASE_URL: *db-url
       API_TOKEN: ${API_TOKEN:?run npm run init-env first}
+      METRICS_PORT: "9100"
     ports:
       - "127.0.0.1:${API_PORT:-3000}:3000"
     depends_on:
@@ -53,6 +54,7 @@ services:
     command: ["node", "src/worker.ts"]
     environment:
       DATABASE_URL: *db-url
+      METRICS_PORT: "9100"
     depends_on:
       migrate: { condition: service_completed_successfully }
     restart: unless-stopped

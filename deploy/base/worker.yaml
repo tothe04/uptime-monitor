@@ -27,7 +27,10 @@ spec:
         - name: worker
           image: uptime-monitor
           command: ["node", "src/worker.ts"]
+          ports:
+            - { name: metrics, containerPort: 9100 }
           env:
+            - { name: METRICS_PORT, value: "9100" }
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: monitor-secrets, key: DATABASE_URL } }
           resources:

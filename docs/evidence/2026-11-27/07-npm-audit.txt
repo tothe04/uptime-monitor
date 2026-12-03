@@ -1,5 +1,0 @@
-# Dependency vulnerability scan
-# 2026-11-27T19:47:41+01:00
-$ npm audit
-found 0 vulnerabilities
-exit code: 0

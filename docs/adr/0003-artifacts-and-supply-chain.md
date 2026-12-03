@@ -5,7 +5,7 @@ Deployments need an identifiable artifact that can be rolled back to. A compromi
 
 ## Decision
 - CI builds the image once. The same file is scanned, smoke tested and then pushed to GHCR as `sha-<commit>`.
-- A `vX.Y.Z` Git tag only adds a version tag to that image. Deployments should reference the digest.
+- Deployments reference the image by digest; the commit it was built from is shown by `GET /version`. There are no separate version tags.
 - Trivy produces the vulnerability report and the CycloneDX SBOM; gitleaks scans the Git history.
 - The build fails on HIGH or CRITICAL findings that have a fix. All findings are still reported.
 - Actions are pinned by commit SHA, container images by digest. Scanners run as containers without access to the Docker socket. Dependabot proposes updates after a 7-day cooldown. Major version jumps of npm packages and container images are ignored: its first proposals (PostgreSQL 19, Node 25, TypeScript 7) would have broken the data volume or left the supported Node LTS line, and are decided by hand.
@@ -17,4 +17,3 @@ Deployments need an identifiable artifact that can be rolled back to. A compromi
 - Dependabot does not update the scanner images in `ci.yml` or the CI database image; they are updated by hand.
 - The `apk upgrade` step makes the image content depend on the day it is built, even though the base image is pinned. The SBOM of each build records what it actually contains.
 - Images are not signed and have no provenance attestation yet.
-- Releasing a commit requires that its CI run has already published the image.

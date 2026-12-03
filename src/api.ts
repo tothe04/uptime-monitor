@@ -1,6 +1,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { requestLogFormat } from './config.ts';
 import type { Pool } from './db.ts';
+import type { ApiMetrics } from './metrics.ts';
 import { buildInfo } from './version.ts';
 
 const httpUrl = { type: 'string', maxLength: 2000, pattern: '^https?://[^\\s]+$' };
@@ -34,13 +36,23 @@ type IdRoute = { Params: { id: number } };
 
 const digest = (value: string) => createHash('sha256').update(value).digest();
 
-export function buildApp(pool: Pool, apiToken: string, logger = true): FastifyInstance {
-  const app = Fastify({ logger });
+export function buildApp(pool: Pool, apiToken: string, logger = true, metrics?: ApiMetrics): FastifyInstance {
+  const app = Fastify({ logger: logger ? requestLogFormat : false });
   const expected = digest(`Bearer ${apiToken}`);
 
-  app.get('/healthz', async () => ({ status: 'ok' }));
+  if (metrics) {
+    app.addHook('onResponse', async (request, reply) => {
+      // The route pattern, not the URL: a label per id would create unbounded series.
+      const route = request.routeOptions.url ?? 'unmatched';
+      metrics.requests.observe({ method: request.method, route, status: reply.statusCode }, reply.elapsedTime / 1000);
+    });
+  }
+
+  // Probes arrive every few seconds; only their failures are worth a log line.
+  const quiet = { logLevel: 'warn' as const };
+  app.get('/healthz', quiet, async () => ({ status: 'ok' }));
   app.get('/version', async () => buildInfo);
-  app.get('/readyz', async (_request, reply) => {
+  app.get('/readyz', quiet, async (_request, reply) => {
     try {
       await pool.query('SELECT 1 FROM monitors LIMIT 1');
       return { status: 'ready' };

@@ -5,6 +5,8 @@ import { evaluateCheck } from './rules.ts';
 export interface DueMonitor {
   id: number;
   url: string;
+  /** Seconds between the scheduled time of the check and the moment it was claimed. */
+  lagSeconds: number;
 }
 
 export interface CheckResult {
@@ -17,11 +19,12 @@ export interface CheckResult {
 /** Claims due monitors. SKIP LOCKED lets several workers run side by side. */
 export async function claimDueMonitors(pool: Pool, limit: number, skipIds: number[] = []): Promise<DueMonitor[]> {
   const { rows } = await pool.query<DueMonitor>(
-    `UPDATE monitors SET next_check_at = now() + make_interval(secs => interval_seconds)
-     WHERE id IN (
-       SELECT id FROM monitors WHERE next_check_at <= now() AND id <> ALL($2::int[])
+    `WITH due AS (
+       SELECT id, next_check_at FROM monitors WHERE next_check_at <= now() AND id <> ALL($2::int[])
        ORDER BY next_check_at LIMIT $1 FOR UPDATE SKIP LOCKED)
-     RETURNING id, url`,
+     UPDATE monitors m SET next_check_at = now() + make_interval(secs => m.interval_seconds)
+     FROM due WHERE m.id = due.id
+     RETURNING m.id, m.url, extract(epoch FROM now() - due.next_check_at)::float8 AS "lagSeconds"`,
     [limit, skipIds],
   );
   return rows;

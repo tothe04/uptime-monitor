@@ -6,6 +6,8 @@ export interface DeliveryOptions {
   timeoutMs: number;
   maxAttempts: number;
   retryBaseSeconds: number;
+  /** Called after every attempt, for metrics. */
+  onAttempt?: (outcome: 'delivered' | 'retry' | 'dead', ageSeconds: number) => void;
 }
 
 /**
@@ -25,11 +27,13 @@ export async function deliverNext(pool: Pool, options: DeliveryOptions): Promise
          AND NOT EXISTS (SELECT 1 FROM deliveries e
                          WHERE e.incident_id = d.incident_id AND e.id < d.id AND e.status <> 'delivered')
        ORDER BY d.next_attempt_at, d.id LIMIT 1 FOR UPDATE SKIP LOCKED)
-     RETURNING *`,
+     RETURNING *, extract(epoch FROM now() - created_at)::float8 AS age_seconds`,
     [leaseSeconds],
   );
   const delivery = rows[0];
   if (!delivery) return false;
+  const started = performance.now();
+  const age = () => delivery.age_seconds + (performance.now() - started) / 1000;
 
   try {
     const response = await fetch(delivery.url, {
@@ -45,6 +49,7 @@ export async function deliverNext(pool: Pool, options: DeliveryOptions): Promise
       `UPDATE deliveries SET status = 'delivered', delivered_at = now(), last_error = NULL WHERE id = $1`,
       [delivery.id],
     );
+    options.onAttempt?.('delivered', age());
   } catch (err) {
     const delay = retryDelaySeconds(delivery.attempts, options.maxAttempts, options.retryBaseSeconds);
     await pool.query(
@@ -52,6 +57,7 @@ export async function deliverNext(pool: Pool, options: DeliveryOptions): Promise
          next_attempt_at = now() + make_interval(secs => $4) WHERE id = $1`,
       [delivery.id, delay === null ? 'dead' : 'pending', describeError(err), delay ?? 0],
     );
+    options.onAttempt?.(delay === null ? 'dead' : 'retry', age());
   }
   return true;
 }

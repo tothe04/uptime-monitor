@@ -1,0 +1,26 @@
+# Metrics, SLIs, logs and an alert drill (2026-12-03)
+# Setup: the monitoring stack (deploy/monitoring) applied to the local cluster, and a temporary environment 'obs' running a
+# locally built image with metrics (the images in Git did not have them yet). npm run smoke generated the traffic.
+# The dashboard screenshot of the same session is dashboard.jpg. At that time the stack also collected logs with Loki and
+# Alloy; they were removed afterwards (ADR 0006), so the log panels at the bottom of the screenshot no longer exist.
+
+## Scrape targets in obs (up)
+    {"component":"worker","environment":"obs"} 1
+    {"component":"api","environment":"obs"} 1
+## Checks and delivery attempts
+    {"result":"ok"} 17
+    {"result":"failed"} 56
+    {"outcome":"delivered"} 6
+    {"outcome":"retry"} 8
+    {"outcome":"dead"} 2
+## Alert drill: NotificationDeadLettered (times are local)
+19:29:09 the webhook receiver and the monitored demo service were switched off and a monitor was created
+19:32:06 alert NotificationDeadLettered firing for environment obs (after the 5th failed attempt and the 1 minute 'for' period)
+         receiver and service switched on again, the dead notification re-queued through the API (HTTP 200)
+19:32:38 the alert was no longer firing
+## Other alerts at that time
+NoWorkerReporting fired for staging and production: their images were older and exposed no metrics, so the alert was correct.
+## Known observation
+The dashboard shows errors 'relation "monitors" does not exist' at 19:24: the temporary environment was applied with kubectl,
+without Argo CD's sync waves, so the worker started before the migration job had finished. It recovered by itself.
+## The delivery SLI read 50 % because of the drill: a dead-lettered notification counts as not delivered in time.

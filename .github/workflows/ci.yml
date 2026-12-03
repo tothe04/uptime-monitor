@@ -156,6 +156,12 @@ jobs:
               exit 1
             fi
           done
+      - name: Render the monitoring stack and check the Prometheus rules
+        run: |
+          kubectl kustomize deploy/monitoring > "$RUNNER_TEMP/monitoring.yaml"
+          image=$(grep -o 'prom/prometheus:[^ ]*' deploy/monitoring/prometheus.yaml)
+          docker run --rm -v "$PWD/deploy/monitoring/prometheus:/etc/prometheus:ro" --entrypoint promtool "$image" \
+            check config /etc/prometheus/prometheus.yml
       - name: Check the OpenTofu configuration
         run: |
           node scripts/infra.ts tofu init -input=false -backend=false

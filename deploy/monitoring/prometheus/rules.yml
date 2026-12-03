@@ -1,0 +1,70 @@
+# Service level indicators and alerts. Definitions and objectives: docs/slo.md.
+groups:
+  - name: sli
+    rules:
+      - record: sli:api_availability:ratio_rate5m
+        expr: |
+          sum by (environment) (rate(http_request_duration_seconds_count{route=~"/api/.*", status!~"5.."}[5m]))
+          /
+          sum by (environment) (rate(http_request_duration_seconds_count{route=~"/api/.*"}[5m]))
+      - record: sli:check_timeliness:ratio_rate5m
+        expr: |
+          sum by (environment) (rate(monitor_check_lag_seconds_bucket{le="5.0"}[5m]))
+          /
+          sum by (environment) (rate(monitor_check_lag_seconds_count[5m]))
+      # A dead-lettered notification counts as one that was not delivered in time.
+      - record: sli:delivery_timeliness:ratio_rate1h
+        expr: |
+          sum by (environment) (rate(monitor_delivery_age_seconds_bucket{le="60.0"}[1h]))
+          /
+          (
+            sum by (environment) (rate(monitor_delivery_age_seconds_count[1h]))
+            + sum by (environment) (rate(monitor_deliveries_total{outcome="dead"}[1h]))
+          )
+
+  - name: alerts
+    rules:
+      - alert: TargetDown
+        expr: up{job="uptime-monitor"} == 0
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.component }} pod {{ $labels.pod }} in {{ $labels.environment }} cannot be scraped"
+      - alert: NoWorkerReporting
+        expr: absent(monitor_database_up{environment="staging"}) or absent(monitor_database_up{environment="production"})
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "No worker reports in {{ $labels.environment }}: nothing is being checked"
+      - alert: ChecksFallingBehind
+        expr: max by (environment) (monitor_scheduler_overdue_seconds) > 60
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Checks in {{ $labels.environment }} are more than a minute behind schedule"
+      - alert: NotificationDeadLettered
+        expr: max by (environment) (monitor_deliveries_dead) > 0
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value }} notification(s) in {{ $labels.environment }} were given up on and wait for a manual retry"
+      - alert: DatabaseUnreachable
+        expr: max by (environment) (monitor_database_up) == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "The workers in {{ $labels.environment }} cannot query the database"
+      # Fast burn of the 99.5 % availability objective: 14.4 times the allowed error rate, on a long and a short window.
+      - alert: ApiErrorBudgetBurn
+        expr: |
+          (1 - sli:api_availability:ratio_rate5m) > (14.4 * 0.005)
+          and on (environment)
+          (
+            sum by (environment) (rate(http_request_duration_seconds_count{route=~"/api/.*", status=~"5.."}[1h]))
+            /
+            sum by (environment) (rate(http_request_duration_seconds_count{route=~"/api/.*"}[1h]))
+          ) > (14.4 * 0.005)
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "The API in {{ $labels.environment }} is using up its error budget quickly"

@@ -29,22 +29,26 @@ resource "helm_release" "applications" {
 
   values = [yamlencode({
     applications = {
-      for environment, namespace in local.environments : "monitor-${environment}" => {
+      for name, app in merge(
+        { for environment, namespace in local.environments : "monitor-${environment}" => { path = "deploy/overlays/${environment}", namespace = namespace } },
+        { monitoring = { path = "deploy/monitoring", namespace = "monitoring" } },
+        ) : name => {
         namespace  = "argocd"
         project    = "default"
         finalizers = ["resources-finalizer.argocd.argoproj.io"]
         source = {
           repoURL        = var.repo_url
           targetRevision = var.revision
-          path           = "deploy/overlays/${environment}"
+          path           = app.path
         }
         destination = {
           server    = "https://kubernetes.default.svc"
-          namespace = namespace
+          namespace = app.namespace
         }
         syncPolicy = {
           # Changes in Git are applied automatically; manual changes in the cluster are reverted.
-          automated = { prune = true, selfHeal = true }
+          automated   = { prune = true, selfHeal = true }
+          syncOptions = ["CreateNamespace=true"]
         }
       }
     }
