@@ -1,8 +1,7 @@
 # Metrics, SLIs, logs and an alert drill (2026-12-03)
 # Setup: the monitoring stack (deploy/monitoring) applied to the local cluster, and a temporary environment 'obs' running a
 # locally built image with metrics (the images in Git did not have them yet). npm run smoke generated the traffic.
-# The dashboard screenshot of the same session is dashboard.jpg. At that time the stack also collected logs with Loki and
-# Alloy; they were removed afterwards (ADR 0006), so the log panels at the bottom of the screenshot no longer exist.
+# At that time the stack also collected logs with Loki and Alloy; they were removed afterwards (ADR 0006).
 
 ## Scrape targets in obs (up)
     {"component":"worker","environment":"obs"} 1

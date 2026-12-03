@@ -21,4 +21,4 @@ The system needs reproducible deployments to separate staging and production env
 - The release commits are made by CI with the repository token and go straight to `main`. Branch protection that blocks direct pushes would have to allow that bot, or staging would have to be promoted through pull requests too.
 - CI ignores pushes that only change `deploy/` (the promotion and rollback commits) or documentation. Their manifests are still checked in pull requests, but a direct push of a broken manifest is only caught by Argo CD, which then refuses to sync.
 - A slow CI run can finish after a newer one and then point staging at the older image; the next push corrects it.
-- The worker has no health endpoint yet, so Kubernetes cannot detect a hung worker.
+- The worker's liveness probe was added only after both environments ran an image with a health endpoint: configuration in `deploy/base` reaches both environments at once, images do not.

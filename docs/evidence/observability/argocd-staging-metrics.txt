@@ -1,0 +1,57 @@
+# Monitoring deployed by Argo CD, metrics of the real environments (2026-12-03)
+# Argo CD application 'monitoring' added with npm run cluster:up (1 resource changed). Staging runs the build of commit 3072d41
+# (promoted by CI, commit caea86e); production still ran an older build without metrics when this was recorded.
+
+NAME                 SYNC STATUS   HEALTH STATUS
+monitor-production   Synced        Healthy
+monitor-staging      Synced        Healthy
+monitoring           Synced        Healthy
+
+NAME READY STATUS
+grafana-5d884fc86b-dcqbn 1/1 Running
+prometheus-f884f4d8c-vqptk 1/1 Running
+
+## npm run smoke against staging
+2026-12-03T19:30:50.983Z   version 0.1.0, revision 3072d410247ad7f0783e3b4e15695b94b43a4428
+2026-12-03T19:32:44.433Z   attempts: 5, last error: HTTP 503
+2026-12-03T19:32:49.544Z SMOKE TEST PASSED
+## Scrape targets (up)
+    {"component":"api","environment":"production"} 0
+    {"component":"worker","environment":"production"} 0
+    {"component":"api","environment":"production"} 0
+    {"component":"worker","environment":"production"} 0
+    {"component":"worker","environment":"staging"} 1
+    {"component":"api","environment":"staging"} 1
+## Checks in staging
+    {"result":"ok"} 3
+    {"result":"failed"} 20
+## Delivery attempts in staging
+    {"outcome":"delivered"} 4
+    {"outcome":"retry"} 4
+    {"outcome":"dead"} 1
+## SLI: API availability (5m)
+    {"environment":"staging"} 1
+## SLI: check timeliness (5m)
+    {"environment":"staging"} 1
+## SLI: delivery timeliness (1h); the smoke test gives up one notification on purpose
+    {"environment":"obs"} NaN
+    {"environment":"staging"} 0.6667
+## Firing alerts
+    {"alertname":"NoWorkerReporting","alertstate":"firing","environment":"production","severity":"critical"} 1
+    {"alertname":"TargetDown","alertstate":"firing","component":"api","environment":"production","severity":"warning"} 1
+    {"alertname":"TargetDown","alertstate":"firing","component":"worker","environment":"production","severity":"warning"} 1
+    {"alertname":"TargetDown","alertstate":"firing","component":"api","environment":"production","severity":"warning"} 1
+    {"alertname":"TargetDown","alertstate":"firing","component":"worker","environment":"production","severity":"warning"} 1
+
+## Later the same day: production promoted (pull request #8, commit d85dab7), now running the build of 3072d41
+/version production: {"version":"0.1.0","revision":"3072d410247ad7f0783e3b4e15695b94b43a4428"}
+Scrape targets in production (up):
+    production api 1
+    production api 1
+    production worker 1
+    production worker 1
+monitor_database_up:
+    staging 1
+    production 1
+Firing alerts:
+    (none)

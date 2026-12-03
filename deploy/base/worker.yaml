@@ -1,5 +1,5 @@
-# The worker has no HTTP endpoint yet, so it has no probes; a stopped worker is only noticed through the
-# restart policy of the Deployment. Several replicas may run side by side (see ADR 0001).
+# The liveness probe restarts a worker whose check or delivery loop has been silent for 60 s (a hang).
+# Several replicas may run side by side (see ADR 0001).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -33,6 +33,11 @@ spec:
             - { name: METRICS_PORT, value: "9100" }
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: monitor-secrets, key: DATABASE_URL } }
+          livenessProbe:
+            httpGet: { path: /healthz, port: metrics }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
           resources:
             requests: { cpu: 50m, memory: 128Mi }
             limits: { cpu: 500m, memory: 256Mi }

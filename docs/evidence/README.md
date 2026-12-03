@@ -51,6 +51,5 @@ The four bugs: a `resolved` notification overtaking a `dead` `opened` one; the l
 | File | Shows |
 |---|---|
 | [metrics-and-alert-drill](observability/metrics-and-alert-drill.txt) | scrape targets, counters, an alert firing and clearing (local cluster, temporary environment) |
-| [dashboard](observability/dashboard.jpg) | the Grafana dashboard during that session |
-
-Not verified yet: the deployment of the monitoring stack by Argo CD and the metrics of staging and production.
+| [dashboard](observability/dashboard.jpg) | the Grafana dashboard of staging after the smoke test (the delivery indicator is red because the test gives up a notification on purpose) |
+| [argocd-staging-metrics](observability/argocd-staging-metrics.txt) | the stack deployed by Argo CD; staging's targets, counters and the three SLIs after the smoke test; an alert correctly firing for production while it still ran an image without metrics, and no alerts after its promotion |
