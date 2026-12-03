@@ -8,7 +8,7 @@ images:
   - name: uptime-monitor
     newName: ghcr.io/tothe04/uptime-monitor
     # Image digest production runs. It changes only through a reviewed promotion from staging.
-    digest: sha256:26cf6dc8c8c81959d3d4feaa343ec115d6f27aa9fc152ef2771b84018e7b9e39
+    digest: sha256:70cebc69f641d43a6109d136954adccbbb5484971453e0cabb8990100b5a4293
 patches:
   - target: { kind: Service, name: api }
     patch: |-
