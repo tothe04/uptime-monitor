@@ -1,0 +1,38 @@
+# Failure drill: a deliberately broken staging release (2026-12-01)
+# Commit 99f8032 changed the staging image digest to sha256:1111...1111, an image that does not exist. The commit only changes deploy/, so CI did not run.
+# Method: a probe requested http://127.0.0.1:8081/readyz and /version every ~2.5 seconds for about 2 minutes while Argo CD handled the commit.
+# Lines are printed when something changes; the full run had 45 probes.
+
+23:42:36 readyz=200 revision:"b68f126 argo=Synced/Healthy/Succeeded
+23:42:38 readyz=200 revision:"b68f126 argo=OutOfSync/Healthy/Running
+23:42:41 readyz=200 revision:"b68f126 argo=OutOfSync/Healthy/Running
+... (identical lines omitted)
+23:44:26 readyz=200 revision:b68f126 argo=OutOfSync/Healthy/Running
+
+Result: 45 of 45 probes succeeded (HTTP 200, revision b68f126, the previous good build). The API and worker pods were not touched.
+
+## Why: the migration job runs before the application (sync wave 1) and could not pull the image
+NAME READY STATUS RESTARTS
+api-74dcc79db9-j5jmq 1/1 Running 0
+demo-target-7986c4965c-2dfx7 1/1 Running 0
+migrate-c5ctw 0/1 ErrImagePull 0
+postgres-0 1/1 Running 0
+worker-7f5d96568b-cr9n9 1/1 Running 0
+26s         Warning   Failed   pod/migrate-c5ctw   Failed to pull image "ghcr.io/tothe04/uptime-monitor@sha256:1111111111111111111111111111111111111111111111111111111111111111": rpc error: code = NotFound desc = failed to pull and
+26s         Warning   Failed   pod/migrate-c5ctw   Error: ErrImagePull
+12s         Warning   Failed   pod/migrate-c5ctw   Error: ImagePullBackOff
+
+## Argo CD
+sync=OutOfSync health=Healthy operation=Running
+
+## Recovery: revert of the broken commit (commit 115998b), and a finding
+The revert was pushed and Argo CD saw it (sync status Synced for revision 115998b), but the sync operation of the broken
+commit kept running: it was still waiting for the migration job whose image can never be pulled
+("waiting for completion of hook batch/Job/migrate"). For more than two minutes nothing changed by itself, so a rollback
+would have been blocked as well.
+The operation was ended by hand (the equivalent of "argocd app terminate-op"). Afterwards the stuck job was removed, the
+application was Synced and Healthy, and staging still served b68f126 without any interruption.
+
+Fix: the migration job now has activeDeadlineSeconds: 300, so a job that cannot start fails after five minutes, Argo CD
+ends the operation and applies the newer revision by itself. The fix has been checked with kubectl kustomize and a
+server-side dry run; the drill has not been repeated with it yet.
