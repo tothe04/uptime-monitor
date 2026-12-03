@@ -91,6 +91,17 @@ jobs:
           npm run init-env
           docker compose up -d --no-build --wait
           npm run smoke | tee reports/smoke.txt
+      - name: Back up, destroy and restore the database
+        env:
+          APP_IMAGE: uptime-monitor:ci
+        run: |
+          sql() { docker compose exec -T db psql -U monitor -d monitor -tAc "$1"; }
+          sql "INSERT INTO monitors (name, url, webhook_url, interval_seconds, failure_threshold) VALUES ('restore-check', 'http://demo-target:4000/service', 'http://demo-target:4000/webhook', 60, 3)"
+          dump=$(node scripts/db.ts backup compose)
+          sql "DROP SCHEMA public CASCADE; CREATE SCHEMA public"
+          node scripts/db.ts restore compose "$dump" --yes
+          test "$(sql "SELECT count(*) FROM monitors WHERE name = 'restore-check'")" = 1
+          echo "Backup restored after dropping the schema." | tee reports/restore.txt
       - name: Show service logs
         if: failure()
         env:

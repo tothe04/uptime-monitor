@@ -30,7 +30,7 @@ The system is sized for one operator: one database, a few processes, one machine
 | User flows, including failure and recovery | [docs/user-flows.md](docs/user-flows.md), [scripts/smoke.ts](scripts/smoke.ts) | [deployment](docs/evidence/README.md#deployment-environments-gitops-iac) |
 | Tests and CI | [test](test), [ci.yml](.github/workflows/ci.yml) | [tests](docs/evidence/README.md#tests) |
 | Artifacts, scans, SBOM, secrets | [Dockerfile](Dockerfile), [ci.yml](.github/workflows/ci.yml) | [security](docs/evidence/README.md#security-sbom-secrets) |
-| Deployment, environments, version change, rollback | [deploy](deploy) | [deployment](docs/evidence/README.md#deployment-environments-gitops-iac), [recovery](docs/evidence/README.md#recovery) |
+| Deployment, environments, version change, rollback, restore | [deploy](deploy), [docs/restore.md](docs/restore.md) | [deployment](docs/evidence/README.md#deployment-environments-gitops-iac), [recovery](docs/evidence/README.md#recovery) |
 | CD / GitOps | Argo CD, [promote-production.yml](.github/workflows/promote-production.yml) | [deployment](docs/evidence/README.md#deployment-environments-gitops-iac) |
 | Infrastructure as code | [infra](infra) | [deployment](docs/evidence/README.md#deployment-environments-gitops-iac) |
 | Metrics, logs, dashboard, SLOs | [deploy/monitoring](deploy/monitoring), [docs/slo.md](docs/slo.md) | [observability](docs/evidence/README.md#observability) |
@@ -135,12 +135,21 @@ Remove the cluster and its data: `npm run cluster:down`.
 
 Everything is a change in Git; nothing is changed in the cluster by hand.
 
-1. A push to `main` runs [CI](.github/workflows/ci.yml): tests, secret scan of the history, one image build, SBOM, vulnerability scan, smoke test, then publishing to GHCR as `sha-<commit>`.
+1. A push to `main` runs [CI](.github/workflows/ci.yml): tests, secret scan of the history, one image build, SBOM, vulnerability scan, smoke test, backup and restore check, then publishing to GHCR as `sha-<commit>`.
 2. CI commits the new image digest to the staging overlay; Argo CD deploys it.
 3. Production: run the `promote-production` workflow (Actions tab) and merge the pull request it opens. This needs the repository setting "Allow GitHub Actions to create and approve pull requests".
 4. Rollback: `git revert` the commit that changed the digest and push. Pushes that only change `deploy/` or documentation do not run CI, so nothing promotes over the rollback. Database migrations only move forward, so the older version must work with the newer schema.
 
 `GET /version` shows which commit is running.
+
+## Backup and restore
+
+```bash
+node scripts/db.ts backup compose                               # or staging, production
+node scripts/db.ts restore compose backups/<file>.dump --yes    # replaces the data of the target
+```
+
+Procedure after losing the database, recovery point and recovery time: [docs/restore.md](docs/restore.md).
 
 ## Monitoring and logs
 
@@ -187,4 +196,4 @@ docker compose logs worker                                       # Compose
 - The server calls the given URLs itself (SSRF risk). It is designed for a single token-protected operator; internal addresses are not filtered.
 - Delivery is at-least-once; receivers can filter duplicates with the `Idempotency-Key` header.
 - Logs are not collected centrally, alerts are not sent anywhere, images are not signed.
-- The `checks` table grows without limit, and there is no database backup yet.
+- The `checks` table grows without limit. Backups are taken by hand and stay on the local machine.

@@ -1,0 +1,27 @@
+# Backup and restore drill: loss of the staging database volume (2026-12-03, times are local)
+# Target: monitor-staging on the local cluster. Three monitors were created, a backup was taken, a fourth monitor was added,
+# then the volume claim and the pod of PostgreSQL were deleted and the backup was restored with scripts/db.ts.
+
+21:10:20 before the backup: monitors=[drill-a,drill-b,drill-c] checks=15 incidents=0
+11657 bytes written
+21:10:21 backup written in 1 s: backups/staging-2026-12-03T20-10-20-687Z.dump
+21:10:28 after the backup one more monitor was added: monitors=[drill-a,drill-b,drill-c,drill-after-backup] checks=19 incidents=0
+21:10:28 DISASTER: deleting the database volume and pod
+persistentvolumeclaim "data-postgres-0" deleted
+pod "postgres-0" deleted
+21:10:44 new empty database is up after 16 s: tables=0 api readyz=000
+restore finished
+21:10:49 api ready again: 21 s after the disaster
+21:10:50 after the restore: monitors=[drill-a,drill-b,drill-c] checks=18 incidents=0
+21:11:11 20 s later: checks went from 21 to 30 (the worker resumed by itself)
+21:11:13 drill monitors removed: monitors=[] checks=0 incidents=0
+
+## Reading the result
+- The new database was empty (0 tables) and the API did not answer on its published port: its pod was not ready.
+- API ready again 21 s after the volume was deleted. The restore was run by a prepared script; noticing and deciding are not included.
+- Recovery point: the three monitors of the backup came back; the monitor added after the backup was lost, as expected.
+- The worker resumed checking without being restarted; Argo CD stayed Synced and Healthy.
+
+## Also checked in Compose, with the exact commands of the CI step
+Backup, DROP SCHEMA public CASCADE, restore: the inserted row was back. A restore without --yes and a file that is not a dump
+were refused; restoring a truncated dump failed and left the data unchanged.

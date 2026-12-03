@@ -44,6 +44,7 @@ The four bugs: a `resolved` notification overtaking a `dead` `opened` one; the l
 | File | Shows |
 |---|---|
 | [failure-drill](recovery/failure-drill.txt) | a release of a non-existent image: the migration job stops it, staging keeps serving (45 of 45 probes); the revert was blocked by the waiting job and unblocked by hand, and the job got a deadline (not drilled again) |
+| [backup-restore-drill](recovery/backup-restore-drill.txt) | the staging database volume deleted and restored from a backup: API ready 21 s later, data since the backup lost as expected; CI repeats a restore on every run |
 | [rollback-drill](recovery/rollback-drill.txt) | production rolled back by `git revert`: 120 of 120 probes succeeded, previous version running 56 s after the commit |
 
 ## Observability
